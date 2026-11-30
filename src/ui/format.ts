@@ -9,7 +9,8 @@ const pct1 = new Intl.NumberFormat("it-IT", { style: "percent", maximumFractionD
 const n0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, ...G });
 
 /** € con decimali sotto 100, senza sopra (per i riepiloghi). */
-export const eur = (v: number) => (Math.abs(v) >= 100 ? eur0 : eur2).format(v);
+/** Importo sempre con i centesimi, così come arriva dalla banca (gli assi dei grafici usano eurShort). */
+export const eur = (v: number) => eur2.format(v);
 export const eurExact = (v: number) => eur2.format(v);
 export const eurShort = (v: number) => (Math.abs(v) >= 10000 ? eurC.format(v) : eur0.format(v));
 export const signed = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + eur(Math.abs(v));

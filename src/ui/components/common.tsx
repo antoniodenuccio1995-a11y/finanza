@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { createPortal } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../icons.tsx";
 import type { Category, MovementType } from "../../domain/types.ts";
@@ -28,28 +29,36 @@ export function Toasts() {
 // ---------- cassetto laterale / dialogo ----------
 export function Drawer({ onClose, children, label }: { onClose: () => void; children: ComponentChildren; label: string }) {
   useEscape(onClose);
-  return (
+  // disegnato direttamente nel <body>: niente ritagli dovuti ai contenitori animati
+  return createPortal(
     <>
       <div class="scrim" onClick={onClose} />
       <aside class="drawer" role="dialog" aria-modal="true" aria-label={label}>{children}</aside>
-    </>
+    </>,
+    document.body,
   );
 }
 export function Dialog({ onClose, children, label }: { onClose: () => void; children: ComponentChildren; label: string }) {
   useEscape(onClose);
-  return (
+  return createPortal(
     <>
       <div class="scrim" onClick={onClose} />
       <div class="dialog" role="dialog" aria-modal="true" aria-label={label}>{children}</div>
-    </>
+    </>,
+    document.body,
   );
 }
+/** Esc chiude solo la finestra in primo piano (cassetto → regola → selettore, una alla volta). */
+const escStack: (() => void)[] = [];
+if (typeof window !== "undefined") addEventListener("keydown", (e: KeyboardEvent) => { if (e.key === "Escape" && escStack.length) { e.preventDefault(); escStack[escStack.length - 1](); } });
 function useEscape(fn: () => void) {
+  const ref = useRef(fn);
+  ref.current = fn;
   useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key === "Escape") fn(); };
-    addEventListener("keydown", h);
-    return () => removeEventListener("keydown", h);
-  }, [fn]);
+    const h = () => ref.current();
+    escStack.push(h);
+    return () => { const k = escStack.lastIndexOf(h); if (k >= 0) escStack.splice(k, 1); };
+  }, []);
 }
 
 // ---------- selettore categoria (popover con ricerca) ----------
@@ -72,7 +81,7 @@ export function CategoryPicker({ anchor, value, direction, onPick, onClose }: {
   const inc = cats.filter((c) => c.direction === "income");
   if (inc.length) groups.push(["Entrate", inc]);
   for (const g of GROUPS) { const cs = cats.filter((c) => c.direction === "expense" && groupOf(c.id).id === g.id); if (cs.length) groups.push([g.label, cs]); }
-  return (
+  return createPortal(
     <div class="picker" ref={ref} style={{ top: Math.max(8, top) + "px", left: Math.max(8, left) + "px" }} role="listbox">
       <input class="input" placeholder="Cerca categoria…" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)}
         onKeyDown={(e) => { if (e.key === "Enter" && cats[0]) onPick(cats[0].id); }} />
@@ -92,7 +101,8 @@ export function CategoryPicker({ anchor, value, direction, onPick, onClose }: {
         style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "6px", padding: "9px 9px 5px", borderTop: "1px solid var(--line)", fontSize: "12.5px", fontWeight: 600 }}>
         <Icon name="settings" size={14} />Gestisci categorie
       </a>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

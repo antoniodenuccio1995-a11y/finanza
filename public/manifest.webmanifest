@@ -1,9 +1,24 @@
 {
+  "id": "./",
   "name": "Finanza Personale",
   "short_name": "Finanza",
+  "description": "Movimenti, budget, investimenti e analisi della tua finanza personale.",
+  "lang": "it",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#0a1222",
-  "theme_color": "#0a1222",
-  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+  "theme_color": "#0c1430",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Movimenti", "url": "./#movimenti", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Importa estratti conto", "short_name": "Importa", "url": "./#importa", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Analisi", "url": "./#analisi", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+  ]
 }

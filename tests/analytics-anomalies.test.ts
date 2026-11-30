@@ -34,7 +34,7 @@ describe("findAnomalies", () => {
     expect(a).toHaveLength(1);
     expect(a[0]).toMatchObject({ kind: "transaction", merchant: "CONAD", amount: 180, expected: 40, date: "2026-11-07" });
     expect(["medium", "high"]).toContain(a[0].severity);
-    expect(nb(a[0].reason)).toBe("Conad: 180 € il 7/11, di solito 40,00 €");
+    expect(nb(a[0].reason)).toBe("Conad: 180,00 € il 7/11, di solito 40,00 €");
   });
 
   it("nuovo esercente con importo alto (solo se esiste uno storico)", () => {
@@ -42,7 +42,7 @@ describe("findAnomalies", () => {
     const a = findAnomalies(lines, "2026-11", { categories });
     expect(a).toHaveLength(1);
     expect(a[0]).toMatchObject({ kind: "new_merchant", merchant: "DYSON STORE", severity: "medium", expected: null });
-    expect(nb(a[0].reason)).toBe("Nuovo esercente: Dyson Store, 450 € il 3/11");
+    expect(nb(a[0].reason)).toBe("Nuovo esercente: Dyson Store, 450,00 € il 3/11");
     // Primo mese dell'archivio: tutti gli esercenti sono "nuovi", nessuna segnalazione.
     expect(findAnomalies([mk("2026-11-03", -450, "DYSON STORE", "exp.home")], "2026-11")).toEqual([]);
   });
@@ -53,7 +53,7 @@ describe("findAnomalies", () => {
     const a = findAnomalies(lines, "2026-11", { categories });
     expect(a).toHaveLength(1);
     expect(a[0]).toMatchObject({ kind: "category", categoryId: "exp.dining", amount: 400, expected: 100, severity: "high" });
-    expect(nb(a[0].reason)).toBe("Ristorazione: 400 € a novembre, mediana 100 € (+300%)");
+    expect(nb(a[0].reason)).toBe("Ristorazione: 400,00 € a novembre, mediana 100,00 € (+300%)");
   });
 
   it("spesa alta in categoria per un esercente con poco storico; ordinamento per gravità", () => {

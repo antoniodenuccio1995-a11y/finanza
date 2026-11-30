@@ -71,10 +71,10 @@ describe("insights", () => {
     for (let i = 1; i < out.length; i++) expect(out[i - 1].score).toBeGreaterThanOrEqual(out[i].score);
     expect(out.every((i) => ["good", "warn", "info"].includes(i.kind))).toBe(true);
     const texts = out.map((i) => nb(i.text));
-    expect(texts).toContain("Ristorazione: 312 € a novembre, +38% rispetto alla media di 6 mesi");
+    expect(texts).toContain("Ristorazione: 312,00 € a novembre, +38% rispetto alla media di 6 mesi");
     expect(texts).toContain("Abbonamenti: 2 attivi per 25,58 €/mese; Netflix è aumentato del 20%");
-    expect(texts).toContain("Budget Ristorazione superato: 312 € su 250 € (125%)");
-    expect(texts.some((t) => /^Sei in anticipo di \d+ € sul ritmo di spesa di ottobre$/.test(t))).toBe(true);
+    expect(texts).toContain("Budget Ristorazione superato: 312,00 € su 250,00 € (125%)");
+    expect(texts.some((t) => /^Sei in anticipo di [\d.]+,\d{2} € sul ritmo di spesa di ottobre$/.test(t))).toBe(true);
     expect(texts.some((t) => t.startsWith("Previsione di fine mese: saldo +"))).toBe(true);
     expect(new Set(out.map((i) => i.id)).size).toBe(out.length);
   });

@@ -3,12 +3,11 @@
 // useGrouping "always": in it-IT le cifre a 4 cifre non verrebbero raggruppate ("1234 €" invece di "1.234 €").
 const GROUPING = { useGrouping: "always" } as unknown as Intl.NumberFormatOptions;
 const EUR2 = new Intl.NumberFormat("it-IT", { ...GROUPING, style: "currency", currency: "EUR" });
-const EUR0 = new Intl.NumberFormat("it-IT", { ...GROUPING, style: "currency", currency: "EUR", minimumFractionDigits: 0, maximumFractionDigits: 0 });
 const NUM1 = new Intl.NumberFormat("it-IT", { ...GROUPING, maximumFractionDigits: 1 });
 
 /** Importo in euro all'italiana, senza decimali da 100 € in su ("312 €", "41,50 €"). */
 export function formatEUR(v: number): string {
-  return (Math.abs(v) >= 99.995 ? EUR0 : EUR2).format(v === 0 ? 0 : v);
+  return EUR2.format(v === 0 ? 0 : v);
 }
 
 /** Importo con segno esplicito ("+850 €", "−120 €"). */

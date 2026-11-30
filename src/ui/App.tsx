@@ -1,10 +1,11 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { getSnap, getVersion, reviewCount, subscribe } from "../state/store.ts";
 import { onSave } from "../storage/db.ts";
 import * as A from "../state/actions.ts";
 import { Icon } from "./icons.tsx";
 import { Toasts } from "./components/common.tsx";
 import { SyncBadge, SyncDialogHost, SyncPrompts } from "./components/Sync.tsx";
+import { UpdateNotice } from "./components/AppShell.tsx";
 import { Dashboard } from "./views/Dashboard.tsx";
 import { lazy, prefetchAll } from "./lazy.tsx";
 
@@ -54,6 +55,7 @@ export function App() {
   const [, force] = useState(0);
   const [route, setRoute] = useState(routeOf());
   const [more, setMore] = useState(false);
+  const [collapsed] = useCollapsed();
   const [save, setSave] = useState<{ state: string; message?: string; at?: Date }>({ state: "saved" });
   useEffect(() => subscribe(() => force((x) => x + 1)), []);
   useEffect(() => onSave(setSave), []);
@@ -94,23 +96,8 @@ export function App() {
   const dark = st.theme === "dark" || (st.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
 
   return (
-    <div class="shell">
-      <nav class="side" aria-label="Sezioni">
-        <div class="brand"><div class="brand-mark">€</div><div>Finanza<small>personale · v4</small></div></div>
-        {ROUTES.map((x) => (
-          <button key={x.id} class="nav-item" aria-current={x.id === id ? "page" : undefined} onClick={() => go(x.id)}
-            onPointerEnter={x.id === "importa" ? A.prefetchXlsx : undefined}>
-            <Icon name={x.icon} />{x.label}
-            {x.id === "movimenti" && review > 0 && <span class="nav-badge" title="Da controllare">{review}</span>}
-          </button>
-        ))}
-        <div class="side-foot">
-          <span><i class={"save-dot " + save.state} />{save.state === "saving" ? "Salvataggio…" : save.state === "error" ? "Non salvato" : "Salvato sul dispositivo"}</span>
-          {save.state === "error" && <span class="bad">{save.message}</span>}
-          {s.meta.demo && <span class="warn">Dati dimostrativi</span>}
-          <SyncBadge />
-        </div>
-      </nav>
+    <div class={"shell" + (collapsed ? " collapsed" : "")}>
+      <SideNav id={id} review={review} save={save} demo={!!s.meta.demo} />
       <main class="main" data-v={getVersion()}>
         <header class="topbar">
           <div>
@@ -150,6 +137,65 @@ export function App() {
       <Toasts />
       <SyncDialogHost />
       <SyncPrompts />
+      <UpdateNotice />
     </div>
+  );
+}
+
+// ---------- menu laterale ----------
+const MAIN_NAV = ["", "analisi", "movimenti", "budget", "investimenti", "conti"];
+const MANAGE_NAV = ["importa", "categorie", "regole", "impostazioni"];
+const COLLAPSE_KEY = "fp4.side.collapsed";
+let collapsedState = (() => { try { return localStorage.getItem(COLLAPSE_KEY) === "1"; } catch { return false; } })();
+const collapseSubs = new Set<(v: boolean) => void>();
+function useCollapsed(): [boolean, (v: boolean) => void] {
+  const [v, setV] = useState(collapsedState);
+  useEffect(() => { collapseSubs.add(setV); return () => { collapseSubs.delete(setV); }; }, []);
+  const set = (x: boolean) => { collapsedState = x; try { localStorage.setItem(COLLAPSE_KEY, x ? "1" : "0"); } catch { /* ignora */ } collapseSubs.forEach((f) => f(x)); };
+  return [v, set];
+}
+
+function SideNav({ id, review, save, demo }: { id: string; review: number; save: { state: string; message?: string }; demo: boolean }) {
+  const [collapsed, setCollapsed] = useCollapsed();
+  const listRef = useRef<HTMLDivElement>(null);
+  const [ind, setInd] = useState<{ y: number; h: number } | null>(null);
+  // indicatore che scorre sotto la voce attiva
+  useLayoutEffect(() => {
+    const el = listRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    setInd(el ? { y: el.offsetTop, h: el.offsetHeight } : null);
+  }, [id, collapsed]);
+  const item = (rid: string) => {
+    const x = ROUTES.find((r) => r.id === rid)!;
+    return (
+      <button key={rid} class="nav-item" data-label={x.label} aria-current={rid === id ? "page" : undefined} onClick={() => go(rid)}
+        onPointerEnter={rid === "importa" ? A.prefetchXlsx : undefined} aria-label={collapsed ? x.label : undefined}>
+        <span class="nav-ico"><Icon name={x.icon} />{rid === "movimenti" && review > 0 && <i class="nav-dot" />}</span>
+        <span class="nav-txt">{x.label}</span>
+        {rid === "movimenti" && review > 0 && <span class="nav-badge" title="Da controllare">{review}</span>}
+      </button>
+    );
+  };
+  return (
+    <nav class="side" aria-label="Sezioni">
+      <div class="brand">
+        <div class="brand-mark">€</div>
+        <div class="nav-txt">Finanza<small>personale · v4</small></div>
+        <button class="side-toggle" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? "Apri il menu" : "Chiudi il menu"} title={collapsed ? "Apri il menu" : "Chiudi il menu"}>
+          <Icon name={collapsed ? "right" : "left"} size={15} />
+        </button>
+      </div>
+      <div class="nav-list" ref={listRef}>
+        {ind && <span class="nav-ind" style={{ transform: `translateY(${ind.y}px)`, height: ind.h + "px" }} />}
+        <div class="nav-sec">Principale</div>
+        {MAIN_NAV.map(item)}
+        <div class="nav-sec">Gestione</div>
+        {MANAGE_NAV.map(item)}
+      </div>
+      <div class="side-foot">
+        <span class="save-line" title={save.state === "error" ? save.message : undefined}><i class={"save-dot " + save.state} /><span class="nav-txt">{save.state === "saving" ? "Salvataggio…" : save.state === "error" ? "Non salvato" : "Salvato sul dispositivo"}</span></span>
+        {demo && <span class="warn nav-txt">Dati dimostrativi</span>}
+        <SyncBadge compact={collapsed} />
+      </div>
+    </nav>
   );
 }

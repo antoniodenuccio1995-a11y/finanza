@@ -53,14 +53,14 @@ describe("date su numeri di giorno", () => {
 });
 
 describe("formattazione italiana", () => {
-  it("euro senza decimali da 100 € e con separatore delle migliaia", () => {
-    expect(nb(formatEUR(312))).toBe("312 €");
+  it("euro sempre con i centesimi (mai arrotondati) e con separatore delle migliaia", () => {
+    expect(nb(formatEUR(312))).toBe("312,00 €");
     expect(nb(formatEUR(41.5))).toBe("41,50 €");
-    expect(nb(formatEUR(1234))).toBe("1.234 €");
-    expect(nb(formatEUR(12345.67))).toBe("12.346 €");
+    expect(nb(formatEUR(1234))).toBe("1.234,00 €");
+    expect(nb(formatEUR(12345.67))).toBe("12.345,67 €");
     expect(nb(formatEUR(-41.5))).toBe("-41,50 €");
-    expect(nb(formatSignedEUR(850))).toBe("+850 €");
-    expect(nb(formatSignedEUR(-120))).toBe("−120 €");
+    expect(nb(formatSignedEUR(850))).toBe("+850,00 €");
+    expect(nb(formatSignedEUR(-120))).toBe("−120,00 €");
   });
   it("percentuali e mesi", () => {
     expect(formatPct(0.384, true)).toBe("+38%");
