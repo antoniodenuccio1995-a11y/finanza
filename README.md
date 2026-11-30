@@ -1,12 +1,13 @@
 # Finanza Personale v4
 
-Gestionale della finanza personale: estratti conto di più banche, contanti, regole di classificazione, budget e analisi. Tutto gira nel browser e i dati restano sul dispositivo (IndexedDB): nessun server, nessun account.
+Gestionale della finanza personale: estratti conto di più banche, contanti, regole di classificazione, budget e analisi. Tutto gira nel browser e i dati restano sul dispositivo (IndexedDB); con l'accesso (codice via email) si sincronizzano tra i dispositivi tramite Supabase.
 
 Sostituisce il file unico v3.10 (`finanza_personale_v3_10_3B…html`), che resta utilizzabile e non viene modificato.
 
 ## Come si usa
 
-- **Online:** `https://antoniodenuccio1995-a11y.github.io/Trading-sport/finanza/` (dopo l'unione su `main`; si installa sul telefono come app).
+- **Online:** **https://antoniodenuccio1995-a11y.github.io/finanza/**: si installa sul telefono e sul computer come app e si aggiorna da sola a ogni pubblicazione.
+  Ha un indirizzo suo, separato da Trading Analytics (`/Trading-sport/`): così il telefono non le confonde. Il vecchio indirizzo `/Trading-sport/finanza/` rimanda qui.
 - **File unico:** `npm run build:file` crea `dist-file/FinanzaPersonale.html`, da aprire con doppio clic anche offline, come la v3.10.
 - **Dalla v3.10:** nella vecchia app *Backup → Esporta JSON*, poi nella v4 *Importa → Carica backup JSON*. Vengono convertiti movimenti, categorie, regole, giroconti, quote, cestino, saldi iniziali e piano budget; i campi senza equivalente restano conservati nel movimento (`legacy`).
 - **Il tuo nome** (Importa o Impostazioni): serve a riconoscere i giroconti verso te stesso («ricarica da …»). Non è scritto nel codice.
@@ -67,3 +68,11 @@ npm test
 ```bash
 npm run build:file
 ```
+
+## Pubblicazione
+
+Ogni modifica su `main` passa da [`.github/workflows/pubblica.yml`](.github/workflows/pubblica.yml): test, controllo dei tipi, build e pubblicazione su GitHub Pages (impostazione *Settings → Pages → Source: GitHub Actions*). Sugli altri rami e nelle pull request girano solo test e build.
+
+Prezzi di azioni ed ETF: funzione Supabase `fp-prices` in [`supabase/functions/fp-prices/`](supabase/functions/fp-prices/) (si pubblica con la CLI o il connettore Supabase, non con questo workflow).
+Il database (tabella `fp_records`) sta nel progetto Supabase condiviso con Trading Analytics: le migrazioni sono nel repository `Trading-sport`, cartella `supabase/migrations/`.
+

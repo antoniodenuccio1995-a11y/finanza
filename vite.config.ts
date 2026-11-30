@@ -2,7 +2,7 @@
 import { defineConfig } from "vite";
 import preact from "@preact/preset-vite";
 
-// base relativa: funziona su GitHub Pages (/Trading-sport/finanza/), in locale e come file unico.
+// base relativa: funziona su GitHub Pages (/finanza/), in locale e come file unico.
 // Modalità "file": un solo bundle incorporato in FinanzaPersonale.html (doppio clic, offline).
 export default defineConfig(({ mode }) => ({
   base: "./",

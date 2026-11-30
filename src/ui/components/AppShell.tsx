@@ -54,7 +54,7 @@ export function InstallCard() {
         : mode === "prompt" ? <button class="btn primary" onClick={() => void install()}><Icon name="download" />Installa l'app</button>
         : mode === "ios" || mode === "mac" ? <button class="btn primary" onClick={() => setSteps(true)}><Icon name="download" />Come installarla</button>
         : web ? <p class="faint" style={{ margin: 0, fontSize: "13px" }}>Apri questa pagina con Chrome, Edge o Safari e usa «Installa app» / «Aggiungi alla schermata Home» dal menu del browser.</p>
-        : <p class="faint" style={{ margin: 0, fontSize: "13px" }}>Stai usando il file sul computer. Per l'app che si aggiorna da sola apri <b>antoniodenuccio1995-a11y.github.io/Trading-sport/finanza/</b> e installala da lì; con l'accesso ritrovi i tuoi dati.</p>}
+        : <p class="faint" style={{ margin: 0, fontSize: "13px" }}>Stai usando il file sul computer. Per l'app che si aggiorna da sola apri <b>antoniodenuccio1995-a11y.github.io/finanza/</b> e installala da lì; con l'accesso ritrovi i tuoi dati.</p>}
       {steps && (mode === "ios" || mode === "mac") && (
         <Dialog onClose={() => setSteps(false)} label="Installa l'app">
           <h2 style={{ marginTop: 0, fontSize: "17px" }}>Installa Finanza</h2>

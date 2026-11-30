@@ -6,7 +6,7 @@ import {
   allocationByInstrument, allocationByKind, bookOf, dividends, findIsin, historyPrice, isValidIsin, machineNum, mergeHistory,
   monthlyPoints, positions, proposeTrades, totals, tradeCash, tradeFromProposal, unlinkedInvestMovements, valueOverTime,
 } from "../src/invest/portfolio.ts";
-import { parseChart, pickSymbol, toEur } from "../../supabase/functions/fp-prices/yahoo.ts";
+import { parseChart, pickSymbol, toEur } from "../supabase/functions/fp-prices/yahoo.ts";
 
 // Dati sintetici: ISIN inventati ma con cifra di controllo valida.
 const ISIN_ETF = "IE00TEST0000";
