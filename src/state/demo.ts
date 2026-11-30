@@ -82,6 +82,8 @@ export function demoSnapshot(today = new Date()): Snapshot {
   add("Revolut", new Date(end.getTime() - 3 * 86400000), "POS 4471 NEGOZIO SCONOSCIUTO", -27.5, "expense");
   add("Banca Sella", new Date(end.getTime() - 6 * 86400000), "BONIFICO DA SIG. VERDI", 150, "");
   add("Revolut", new Date(end.getTime() - 2 * 86400000), "CENA ANTICIPATA PER LUCA", -48, "advance_out", "", "Luca");
+  add("Revolut", new Date(end.getTime() - 1 * 86400000), "PIZZERIA DA GINO", -32.4, "");
+  add("Revolut", new Date(end.getTime() - 4 * 86400000), "FARMACIA SAN MARCO", -18.9, "");
 
   s.budgets = { default: { "exp.housing": 520, "exp.groceries": 520, "exp.dining": 280, "exp.mobility": 140, "exp.utilities": 110, "exp.leisure": 70, "exp.clothing": 50, "exp.health": 40, "exp.personal_care": 45, "exp.travel": 80 }, months: {} };
   s.movements = out;

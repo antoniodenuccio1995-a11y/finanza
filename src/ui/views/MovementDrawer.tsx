@@ -1,35 +1,64 @@
-import { useState } from "preact/hooks";
-import type { MovementType, Rule, Split } from "../../domain/types.ts";
+import { useEffect, useRef, useState } from "preact/hooks";
+import type { Movement, MovementType, Rule, Split } from "../../domain/types.ts";
 import { amountOf, dateOf, descOf, splitTotal } from "../../domain/movement.ts";
 import { TYPE_LABEL, isTransfer, needsCategory } from "../../domain/categories.ts";
+import { titleOf } from "../../domain/naming.ts";
 import { byId, catById, getSnap, statuses } from "../../state/store.ts";
 import * as A from "../../state/actions.ts";
+import * as MA from "../../state/movementActions.ts";
 import { CategoryPicker, Drawer, Money, TypeSelect, catColor, toast } from "../components/common.tsx";
 import { Icon } from "../icons.tsx";
 import { eurExact, fullDate, parseAmount } from "../format.ts";
 import { RuleEditor } from "./Rules.tsx";
+import { Pencil, Star, money, pctOf, sgIcon, sgLabel } from "./movementsUi.tsx";
 
-export function MovementDrawer({ id, onClose, onNext }: { id: string; onClose: () => void; onNext: () => void }) {
+export function MovementDrawer({ id, onClose, onNext, onPrev, position, startRename }: {
+  id: string; onClose: () => void; onNext: () => void; onPrev?: () => void; position?: string; startRename?: boolean;
+}) {
   const m = byId().get(id);
   const [picker, setPicker] = useState<DOMRect | null>(null);
   const [rule, setRule] = useState<Rule | null>(null);
   const [splitting, setSplitting] = useState(false);
+  // "Successivo"/"Precedente" cambiano movimento senza richiudere il cassetto: si azzera lo stato locale
+  useEffect(() => { setPicker(null); setRule(null); setSplitting(false); }, [id]);
   if (!m) return null;
   const s = getSnap(), st = statuses().get(m.id)!, c = catById().get(m.categoryId), a = amountOf(m);
   const pair = m.matchedTo ? byId().get(m.matchedTo) : null;
   const tr = isTransfer(m.type);
+  const sg = MA.suggestionFor(m.id);
+  const use = (withRule: boolean) => {
+    const r = MA.acceptSuggestion(m.id);
+    if (!r) return;
+    toast(`★ ${sg ? sgLabel(sg) : "Classificato"}`, { label: "Annulla", run: r.undo });
+    if (withRule) setRule(A.ruleFromMovement(m.id));
+  };
   return (
     <Drawer onClose={onClose} label="Dettaglio movimento">
-      <div class="row between" style={{ marginBottom: "14px" }}>
+      <div class="mov-dhead">
         <span class={"tag " + (st.kind === "warn" ? "warn" : st.kind === "ok" ? "good" : "")}>{st.label}</span>
-        <div class="row" style={{ gap: "6px" }}>
-          <button class="btn sm ghost" onClick={onNext} title="Movimento successivo">Successivo <Icon name="right" /></button>
-          <button class="icon-btn" onClick={onClose} aria-label="Chiudi"><Icon name="x" /></button>
+        <div class="row" style={{ gap: "4px" }}>
+          {position && <span class="mov-dpos">{position}</span>}
+          {onPrev && <button class="icon-btn" onClick={onPrev} aria-label="Movimento precedente" title="Precedente (↑)"><Icon name="left" /></button>}
+          <button class="btn sm ghost mov-dnext" onClick={onNext} title="Movimento successivo (↓)">Successivo <Icon name="right" /></button>
+          <button class="icon-btn" onClick={onClose} aria-label="Chiudi" title="Chiudi (Esc)"><Icon name="x" /></button>
         </div>
       </div>
-      <div class="eyebrow">{m.account} · {fullDate(dateOf(m))}</div>
-      <div class={"big money " + (a > 0 ? "in" : "")} style={{ fontSize: "34px" }}>{a > 0 ? "+" : "−"}{eurExact(Math.abs(a))}</div>
-      <p style={{ margin: "4px 0 18px", wordBreak: "break-word" }}>{descOf(m)}</p>
+      <div class="eyebrow">{m.account} · {fullDate(dateOf(m))}{m.corrected.date ? " (corretta)" : ""}</div>
+      <TitleEditor key={m.id} m={m} autoEdit={!!startRename} />
+      <div class={"mov-damt money" + (a > 0 ? " in" : "") + (tr ? " tr" : "")}>{money(a)}</div>
+
+      {sg && (
+        <div class="mov-sg" role="region" aria-label="Suggerimento">
+          <div class="mov-sg-top"><span class="mov-sg-eye"><Star size={13} />Suggerimento</span><span class="mov-sg-pct">{pctOf(sg.confidence)}% sicuro</span></div>
+          <div class="mov-sg-main"><span class="mov-sg-ico" aria-hidden="true">{sgIcon(sg)}</span>{sgLabel(sg)}</div>
+          <div class="mov-sg-why">{sg.reason}</div>
+          <div class="mov-sg-bar" aria-hidden="true"><span style={{ transform: `scaleX(${sg.confidence})` }} /></div>
+          <div class="row wrap" style={{ gap: "8px" }}>
+            <button class="btn sm mov-gold-btn" onClick={() => use(false)}><Icon name="check" />Usa</button>
+            <button class="btn sm" onClick={() => use(true)}><Icon name="bolt" />Usa e crea regola</button>
+          </div>
+        </div>
+      )}
 
       <div class="stack" style={{ gap: "12px" }}>
         <label class="field">Tipo<TypeSelect value={m.type} onChange={(t: MovementType) => A.updateMovement(m.id, { type: t, ...(needsCategory(t) ? {} : { categoryId: "" }) })} /></label>
@@ -73,7 +102,7 @@ export function MovementDrawer({ id, onClose, onNext }: { id: string; onClose: (
           </div>
         )}
 
-        {splitting || m.splits.length ? <SplitEditor id={m.id} onDone={() => setSplitting(false)} /> : null}
+        {splitting || m.splits.length ? <SplitEditor key={m.id} id={m.id} onDone={() => setSplitting(false)} /> : null}
 
         <div class="row wrap" style={{ gap: "8px", marginTop: "6px" }}>
           {!splitting && !m.splits.length && <button class="btn sm" onClick={() => setSplitting(true)}><Icon name="split" />Dividi in quote</button>}
@@ -92,7 +121,7 @@ export function MovementDrawer({ id, onClose, onNext }: { id: string; onClose: (
               <label class="field" style={{ flex: 1 }}>Importo corretto<input class="input" inputMode="decimal" placeholder={String(m.amount).replace(".", ",")} value={m.corrected.amount != null ? String(m.corrected.amount).replace(".", ",") : ""}
                 onChange={(e) => { const v = parseAmount((e.target as HTMLInputElement).value); A.updateMovement(m.id, { corrected: { ...m.corrected, amount: Number.isFinite(v) ? v : undefined } }, false); }} /></label>
             </div>
-            <label class="field">Descrizione corretta<input class="input" value={m.corrected.description ?? ""} placeholder={m.description} onChange={(e) => A.updateMovement(m.id, { corrected: { ...m.corrected, description: (e.target as HTMLInputElement).value || undefined } }, false)} /></label>
+            <p class="faint" style={{ margin: 0, fontSize: "12px" }}>Il nome si cambia dalla matita accanto al titolo.</p>
             <div class="faint" style={{ fontSize: "12px", display: "grid", gap: "3px" }}>
               <span>Originale: {m.date} · {eurExact(m.amount)} · {m.description}</span>
               {m.sourceType && <span>Tipo banca: {m.sourceType}</span>}
@@ -103,10 +132,58 @@ export function MovementDrawer({ id, onClose, onNext }: { id: string; onClose: (
           </div>
         </details>
       </div>
-      {picker && <CategoryPicker anchor={picker} value={m.categoryId} direction={m.type === "income" ? "income" : m.type === "expense" ? "expense" : a > 0 ? "" : ""}
+      {picker && <CategoryPicker anchor={picker} value={m.categoryId} direction={m.type === "income" ? "income" : m.type === "expense" ? "expense" : ""}
         onClose={() => setPicker(null)} onPick={(cid) => { A.setCategory(m.id, cid); setPicker(null); }} />}
       {rule && <RuleEditor rule={rule} onClose={() => setRule(null)} />}
     </Drawer>
+  );
+}
+
+/** Titolo modificabile: matita → campo, Invio salva, Esc annulla. Il testo della banca resta sotto, intatto. */
+function TitleEditor({ m, autoEdit }: { m: Movement; autoEdit: boolean }) {
+  const [edit, setEdit] = useState(autoEdit);
+  const [text, setText] = useState(() => titleOf(m));
+  const [all, setAll] = useState(false);
+  const ref = useRef<HTMLInputElement>(null);
+  const title = titleOf(m);
+  useEffect(() => { if (!edit) setText(title); }, [title, edit]);
+  useEffect(() => { if (edit) { ref.current?.focus(); ref.current?.select(); } }, [edit]);
+  const others = edit ? MA.sameDescriptionCount(m.id) : 0;
+  const save = (value = text) => {
+    setEdit(false);
+    if (value.trim() === title && !all) return;
+    const r = MA.renameMovement(m.id, value, all);
+    setAll(false);
+    toast(r.count > 1 ? `Nome aggiornato su ${r.count} movimenti` : value.trim() ? "Nome aggiornato" : "Torna il nome della banca", { label: "Annulla", run: r.undo });
+  };
+  const cancel = () => { setEdit(false); setText(title); setAll(false); };
+  return (
+    <div class="mov-dtitle-wrap">
+      {edit ? (
+        <div class="mov-dtitle-edit">
+          <input ref={ref} class="input mov-dtitle-input" value={text} aria-label="Nome del movimento" placeholder={titleOf({ description: m.description, corrected: {} })}
+            onInput={(e) => setText((e.target as HTMLInputElement).value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") { e.preventDefault(); save(); }
+              else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancel(); }
+            }} />
+          {others > 0 && (
+            <label class="mov-dcheck"><input type="checkbox" checked={all} onChange={(e) => setAll((e.target as HTMLInputElement).checked)} />
+              Applica anche agli altri {others} {others === 1 ? "movimento" : "movimenti"} con la stessa descrizione</label>
+          )}
+          <div class="row wrap" style={{ gap: "6px" }}>
+            <button class="btn sm primary" onClick={() => save()}>Salva</button>
+            <button class="btn sm ghost" onClick={cancel}>Annulla</button>
+            {m.corrected.description && <button class="btn sm ghost" onClick={() => save("")}>Ripristina il nome della banca</button>}
+          </div>
+        </div>
+      ) : (
+        <button class="mov-dtitle" onClick={() => setEdit(true)} title="Rinomina">
+          <span>{title}</span><span class="mov-dpen" aria-hidden="true"><Pencil size={16} /></span>
+        </button>
+      )}
+      <div class="mov-dorig">Nome originale della banca: <span>{m.description || "—"}</span></div>
+    </div>
   );
 }
 
