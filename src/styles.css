@@ -520,3 +520,13 @@ tr.clickable td { transition: background-color 120ms ease; }
 .bal-av.ok { color: var(--good-ink); } .bal-av.warn { color: var(--warn-ink); }
 .linklike { border: 0; padding: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .mov-note a { color: var(--accent); font-weight: 600; }
+.closed-acc summary { cursor: pointer; font-size: 14px; }
+.closed-acc summary::marker { color: var(--text-3); }
+.mov-gen { margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.5; color: var(--text-2);
+  background: color-mix(in srgb, var(--good) 9%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--good) 28%, transparent); }
+/* quote di un movimento: importo, tipo, elimina; sotto categoria / conto / persona */
+.split-row { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 6px; align-items: center; padding-bottom: 10px; border-bottom: 1px dashed var(--line); }
+.split-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.split-field { grid-column: 1 / -1; display: grid; gap: 4px; }
+.split-note { font-size: 11.5px; }
+

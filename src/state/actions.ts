@@ -247,6 +247,17 @@ export function addBalanceCheck(id: string, date: string, balance: number) {
       .sort((x, y) => x.date.localeCompare(y.date));
   });
 }
+/**
+ * Chiude un conto alla data indicata: resta nello storico (movimenti e grafici) ma esce dagli elenchi.
+ * Con `zero` aggiunge un saldo reale di 0 a quella data, così il conto torna a zero.
+ */
+export function closeAccount(id: string, date: string, zero: boolean) {
+  if (zero) addBalanceCheck(id, date, 0);
+  mutate((s) => { const a = s.accounts.find((x) => x.id === id); if (a) { a.archived = true; a.closedAt = date; } });
+}
+export function reopenAccount(id: string) {
+  mutate((s) => { const a = s.accounts.find((x) => x.id === id); if (a) { a.archived = false; delete a.closedAt; } });
+}
 export function removeBalanceCheck(id: string, date: string) {
   mutate((s) => { const a = s.accounts.find((x) => x.id === id); if (a) a.checks = (a.checks ?? []).filter((c) => c.date !== date); });
 }

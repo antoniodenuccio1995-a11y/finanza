@@ -182,7 +182,7 @@ function ManualEntry({ onClose }: { onClose: () => void }) {
       <div class="row between"><h2 style={{ margin: 0, fontSize: "17px" }}>Nuovo movimento</h2><button class="icon-btn" onClick={onClose} aria-label="Chiudi"><Icon name="x" /></button></div>
       <div class="stack" style={{ gap: "12px", marginTop: "14px" }}>
         <div class="row" style={{ gap: "8px" }}>
-          <label class="field" style={{ flex: 1 }}>Conto<select class="input" value={p.account} onChange={(e) => setP({ ...p, account: (e.target as HTMLSelectElement).value })}>{s.accounts.map((a) => <option key={a.id}>{a.id}</option>)}</select></label>
+          <label class="field" style={{ flex: 1 }}>Conto<select class="input" value={p.account} onChange={(e) => setP({ ...p, account: (e.target as HTMLSelectElement).value })}>{s.accounts.filter((a) => !a.archived).map((a) => <option key={a.id}>{a.id}</option>)}</select></label>
           <label class="field" style={{ flex: 1 }}>Data<input class="input" type="date" value={p.date} onChange={(e) => setP({ ...p, date: (e.target as HTMLInputElement).value })} /></label>
         </div>
         <label class="field">Descrizione<input class="input" value={p.description} autoFocus placeholder="es. Mercato, caffè, regalo…" onInput={(e) => setP({ ...p, description: (e.target as HTMLInputElement).value })} /></label>

@@ -88,6 +88,19 @@ describe("conti deposito senza estratto conto", () => {
     expect(s.movements.some((m) => m.id === "gen:r")).toBe(false);
   });
 
+  it("una sottoscrizione classificata dall'app come altro diventa giroconto; con una regola del titolare no", () => {
+    const s = snap();
+    const sub = s.movements.find((m) => m.id === "sub")!;
+    Object.assign(sub, { type: "expense", categoryId: "exp.other", ruleStatus: "import" });
+    syncDeposits(s);
+    expect(sub).toMatchObject({ type: "transfer_out", categoryId: "", counterparty: "Tinaba Conto deposito" });
+    const t = snap();
+    const sub2 = t.movements.find((m) => m.id === "sub")!;
+    Object.assign(sub2, { type: "invest_buy", ruleStatus: "rule", ruleId: "r1" });
+    syncDeposits(t);
+    expect(sub2.type).toBe("invest_buy");
+  });
+
   it("una sottoscrizione classificata a mano (bloccata) non viene toccata", () => {
     const s = snap();
     const sub = s.movements.find((m) => m.id === "sub")!;

@@ -1,16 +1,23 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Movement, MovementType, Rule, Split } from "../../domain/types.ts";
 import { amountOf, dateOf, descOf, splitTotal } from "../../domain/movement.ts";
-import { TYPE_LABEL, isTransfer, needsCategory } from "../../domain/categories.ts";
+import { TYPE_LABEL, TYPES, isTransfer, needsCategory } from "../../domain/categories.ts";
 import { titleOf } from "../../domain/naming.ts";
+import { depositNameFor, sourceIdOf } from "../../domain/deposits.ts";
+import { goMovements } from "../drill.ts";
 import { byId, catById, getSnap, statuses } from "../../state/store.ts";
 import * as A from "../../state/actions.ts";
 import * as MA from "../../state/movementActions.ts";
-import { CategoryPicker, Drawer, Money, TypeSelect, catColor, toast } from "../components/common.tsx";
+import { CategoryPicker, Drawer, Money, catColor, toast } from "../components/common.tsx";
 import { Icon } from "../icons.tsx";
 import { eurExact, fullDate, parseAmount } from "../format.ts";
 import { RuleEditor } from "./Rules.tsx";
 import { Pencil, Star, money, pctOf, sgIcon, sgLabel } from "./movementsUi.tsx";
+
+const NEW_DEPOSIT = "__nuovo_deposito__";
+/** "Tipologia" mostrata al titolare: un giroconto verso/da un conto deposito. */
+const VINCOLO = "__vincolo__";
+const isDepositAccount = (id: string) => getSnap().accounts.some((x) => x.id === id && x.kind === "deposit");
 
 export function MovementDrawer({ id, onClose, onNext, onPrev, position, startRename }: {
   id: string; onClose: () => void; onNext: () => void; onPrev?: () => void; position?: string; startRename?: boolean;
@@ -46,6 +53,15 @@ export function MovementDrawer({ id, onClose, onNext, onPrev, position, startRen
       <div class="eyebrow">{m.account} · {fullDate(dateOf(m))}{m.corrected.date ? " (corretta)" : ""}</div>
       <TitleEditor key={m.id} m={m} autoEdit={!!startRename} />
       <div class={"mov-damt money" + (a > 0 ? " in" : "") + (tr ? " tr" : "")}>{money(a)}</div>
+      {m.generatedFrom && (() => {
+        const src = byId().get(sourceIdOf(m));
+        return (
+          <div class="mov-gen" role="note">
+            <b>Creato dall'app</b> sul conto deposito: è il gemello {src ? <>del movimento di <b>{src.account}</b> del {fullDate(dateOf(src))}</> : "di un giroconto"}. Si aggiorna da solo: per cambiarlo modifica l'originale.
+            {src && <button class="linklike" style={{ marginLeft: "6px" }} onClick={() => { onClose(); goMovements({ ids: [src.id], label: "Movimento originale del conto deposito" }); }}>Vedi l'originale</button>}
+          </div>
+        );
+      })()}
 
       {sg && (
         <div class="mov-sg" role="region" aria-label="Suggerimento">
@@ -61,7 +77,25 @@ export function MovementDrawer({ id, onClose, onNext, onPrev, position, startRen
       )}
 
       <div class="stack" style={{ gap: "12px" }}>
-        <label class="field">Tipo<TypeSelect value={m.type} onChange={(t: MovementType) => A.updateMovement(m.id, { type: t, ...(needsCategory(t) ? {} : { categoryId: "" }) })} /></label>
+        <label class="field">Tipo
+          <select class="input" value={tr && isDepositAccount(m.counterparty) ? VINCOLO : m.type} disabled={!!m.generatedFrom} onChange={(e) => {
+            const v = (e.target as HTMLSelectElement).value;
+            if (v === VINCOLO) {
+              // versamento su un vincolo (o rientro): giroconto verso il conto deposito della stessa banca, creato se manca
+              const dep = A.createAccount({ name: depositNameFor(m.account), kind: "deposit" });
+              A.updateMovement(m.id, { type: a < 0 ? "transfer_out" : "transfer_in", categoryId: "", counterparty: dep });
+              toast(a < 0 ? `Versamento sul vincolo: lo trovi in ${dep}` : `Rientro dal vincolo ${dep}`, { label: "Insegnalo (crea regola)", run: () => setRule(A.ruleFromMovement(m.id)) });
+              return;
+            }
+            const t = v as MovementType;
+            A.updateMovement(m.id, { type: t, ...(needsCategory(t) ? {} : { categoryId: "" }) });
+          }}>
+            <option value="">{TYPE_LABEL[""]}</option>
+            {TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
+            <option value={VINCOLO}>🔒 Vincolo / conto deposito</option>
+          </select>
+          {tr && isDepositAccount(m.counterparty) && !m.generatedFrom && <span class="faint" style={{ fontSize: "11.5px", fontWeight: 450 }}>{a < 0 ? "Versamento su un vincolo: i soldi restano tuoi, non è una spesa." : "Rientro da un vincolo. Se comprende gli interessi, dividilo in quote: capitale (vincolo) + interessi (entrata)."}</span>}
+        </label>
         {needsCategory(m.type) || !m.type ? (
           <div class="field" style={{ display: "grid", gap: "5px", fontSize: "12px", color: "var(--text-2)", fontWeight: 550 }}>Categoria
             <button class="input" style={{ textAlign: "left", display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }} onClick={(e) => setPicker((e.currentTarget as HTMLElement).getBoundingClientRect())}>
@@ -72,10 +106,17 @@ export function MovementDrawer({ id, onClose, onNext, onPrev, position, startRen
         ) : null}
         {tr ? (
           <label class="field">{a < 0 ? "Verso il conto" : "Dal conto"}
-            <select class="input" value={m.counterparty} onChange={(e) => A.updateMovement(m.id, { counterparty: (e.target as HTMLSelectElement).value })}>
+            <select class="input" value={m.counterparty} disabled={!!m.generatedFrom} onChange={(e) => {
+              const v = (e.target as HTMLSelectElement).value;
+              // conto deposito senza estratto: lo crea l'app, con il movimento gemello
+              const to = v === NEW_DEPOSIT ? A.createAccount({ name: depositNameFor(m.account), kind: "deposit" }) : v;
+              A.updateMovement(m.id, { counterparty: to });
+            }}>
               <option value="">— da riconoscere —</option>
-              {s.accounts.filter((x) => x.id !== m.account).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              {s.accounts.filter((x) => x.id !== m.account && (!x.archived || x.id === m.counterparty)).map((x) => <option key={x.id} value={x.id}>{x.name}{x.kind === "deposit" ? " (deposito)" : ""}</option>)}
+              {a < 0 && !s.accounts.some((x) => x.id === depositNameFor(m.account)) && <option value={NEW_DEPOSIT}>＋ Nuovo conto deposito / vincolato…</option>}
             </select>
+            {isDepositAccount(m.counterparty) && !m.generatedFrom && <span class="faint" style={{ fontSize: "11.5px", fontWeight: 450 }}>Il movimento sul conto deposito lo crea l'app.</span>}
           </label>
         ) : (m.type === "advance_out" || m.type === "refund_in") && (
           <label class="field">Persona<input class="input" value={m.counterparty} placeholder="Per chi / da chi" onChange={(e) => A.updateMovement(m.id, { counterparty: (e.target as HTMLInputElement).value })} /></label>
@@ -205,32 +246,50 @@ function TransferCandidates({ id }: { id: string }) {
 function SplitEditor({ id, onDone }: { id: string; onDone: () => void }) {
   const m = byId().get(id)!;
   const total = amountOf(m);
-  const [rows, setRows] = useState<Split[]>(() => m.splits.length ? m.splits.map((x) => ({ ...x })) : [A.newSplit(total, m.categoryId, m.type || "expense")]);
+  const s = getSnap();
+  const defType = (v: number): MovementType => (v < 0 ? "expense" : "income");
+  const [rows, setRows] = useState<Split[]>(() => m.splits.length ? m.splits.map((x) => ({ ...x })) : [A.newSplit(total, m.categoryId, m.type || defType(total))]);
   const [picker, setPicker] = useState<{ i: number; r: DOMRect } | null>(null);
   const sum = splitTotal({ ...m, splits: rows });
   const diff = Math.round((total - sum) * 100) / 100;
   const cats = catById();
   const up = (i: number, p: Partial<Split>) => setRows((x) => x.map((y, j) => (j === i ? { ...y, ...p } : y)));
+  const accounts = s.accounts.filter((x) => x.id !== m.account && !x.archived);
   return (
     <div class="card flat" style={{ padding: "12px" }}>
       <div class="card-title"><Icon name="split" size={16} />Quote</div>
       <p class="hint">La somma delle quote deve essere uguale all'importo ({eurExact(total)}). Le analisi usano le quote al posto del movimento.</p>
-      <div class="stack" style={{ gap: "8px" }}>
-        {rows.map((r, i) => (
-          <div key={r.id} class="row" style={{ gap: "6px" }}>
-            <input class="input" style={{ width: "96px" }} inputMode="decimal" value={String(r.amount).replace(".", ",")} onChange={(e) => { const v = parseAmount((e.target as HTMLInputElement).value); if (Number.isFinite(v)) up(i, { amount: v }); }} aria-label="Importo quota" />
-            <select class="input" style={{ width: "130px" }} value={r.type} onChange={(e) => up(i, { type: (e.target as HTMLSelectElement).value as MovementType })} aria-label="Tipo quota">
-              {(["expense", "income", "advance_out", "refund_in"] as MovementType[]).map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
-            </select>
-            {needsCategory(r.type)
-              ? <button class="input" style={{ flex: 1, textAlign: "left", cursor: "pointer", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }} onClick={(e) => setPicker({ i, r: (e.currentTarget as HTMLElement).getBoundingClientRect() })}>{cats.get(r.categoryId)?.label ?? "Categoria…"}</button>
-              : <input class="input" style={{ flex: 1 }} placeholder="Persona" value={r.counterparty} onChange={(e) => up(i, { counterparty: (e.target as HTMLInputElement).value })} />}
-            <button class="icon-btn" aria-label="Elimina quota" onClick={() => setRows((x) => x.filter((_, j) => j !== i))}><Icon name="x" /></button>
-          </div>
-        ))}
+      <div class="stack" style={{ gap: "10px" }}>
+        {rows.map((r, i) => {
+          const c = cats.get(r.categoryId);
+          return (
+            <div key={r.id} class="split-row">
+              <input class="input" inputMode="decimal" value={String(r.amount).replace(".", ",")} onChange={(e) => { const v = parseAmount((e.target as HTMLInputElement).value); if (Number.isFinite(v)) up(i, { amount: v }); }} aria-label="Importo quota" />
+              <select class="input" value={r.type} onChange={(e) => { const t = (e.target as HTMLSelectElement).value as MovementType; up(i, { type: t, ...(needsCategory(t) ? {} : { categoryId: "" }), ...(isTransfer(t) || t === "advance_out" || t === "refund_in" ? {} : { counterparty: "" }) }); }} aria-label="Tipo quota">
+                {TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
+              </select>
+              <button class="icon-btn" aria-label="Elimina quota" onClick={() => setRows((x) => x.filter((_, j) => j !== i))}><Icon name="x" /></button>
+              <div class="split-field">
+                {needsCategory(r.type)
+                  ? <button class="input" style={{ width: "100%", textAlign: "left", cursor: "pointer", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }} onClick={(e) => setPicker({ i, r: (e.currentTarget as HTMLElement).getBoundingClientRect() })}>{c ? `${c.icon} ${c.label}` : "Categoria…"}</button>
+                  : isTransfer(r.type)
+                    ? <select class="input" value={r.counterparty} onChange={(e) => { const v = (e.target as HTMLSelectElement).value; up(i, { counterparty: v === NEW_DEPOSIT ? A.createAccount({ name: depositNameFor(m.account), kind: "deposit" }) : v }); }} aria-label="Conto collegato">
+                        <option value="">{r.amount < 0 ? "Verso il conto…" : "Dal conto…"}</option>
+                        {accounts.map((x) => <option key={x.id} value={x.id}>{x.name}{x.kind === "deposit" ? " (deposito)" : ""}</option>)}
+                        {!s.accounts.some((x) => x.id === depositNameFor(m.account)) && <option value={NEW_DEPOSIT}>＋ Nuovo conto deposito / vincolato…</option>}
+                      </select>
+                    : r.type === "advance_out" || r.type === "refund_in"
+                      ? <input class="input" style={{ width: "100%" }} placeholder="Persona" value={r.counterparty} onChange={(e) => up(i, { counterparty: (e.target as HTMLInputElement).value })} />
+                      : <span class="faint" style={{ fontSize: "12px" }}>{r.type ? "Nessuna categoria per questo tipo" : "Scegli il tipo"}</span>}
+                {r.type === "expense" && r.amount > 0 && c && <span class="faint split-note">Rimborso: riduce la spesa di «{c.label}».</span>}
+                {isTransfer(r.type) && isDepositAccount(r.counterparty) && <span class="faint split-note">Vincolo: il movimento sul conto deposito lo crea l'app.</span>}
+              </div>
+            </div>
+          );
+        })}
       </div>
       <div class="row between" style={{ marginTop: "10px" }}>
-        <button class="btn sm" onClick={() => setRows((x) => [...x, A.newSplit(diff, "", "expense")])}><Icon name="plus" />Quota</button>
+        <button class="btn sm" onClick={() => setRows((x) => [...x, A.newSplit(diff, "", defType(diff || total))])}><Icon name="plus" />Quota</button>
         <span class={diff === 0 ? "in" : "warn"} style={{ fontSize: "12.5px", fontWeight: 600 }}>{diff === 0 ? "Quadra ✓" : `Mancano ${eurExact(diff)}`}</span>
       </div>
       <div class="row" style={{ gap: "8px", marginTop: "10px" }}>
@@ -238,7 +297,12 @@ function SplitEditor({ id, onDone }: { id: string; onDone: () => void }) {
         {m.splits.length > 0 && <button class="btn sm" onClick={() => { A.setSplits(id, []); onDone(); }}>Rimuovi quote</button>}
         <button class="btn sm ghost" onClick={onDone}>Annulla</button>
       </div>
-      {picker && <CategoryPicker anchor={picker.r} value={rows[picker.i].categoryId} direction={rows[picker.i].type === "income" ? "income" : "expense"} onClose={() => setPicker(null)} onPick={(cid) => { up(picker.i, { categoryId: cid }); setPicker(null); }} />}
+      {/* tutte le categorie: scegliendone una di entrata o di spesa, il tipo della quota si adegua */}
+      {picker && <CategoryPicker anchor={picker.r} value={rows[picker.i].categoryId} direction="" onClose={() => setPicker(null)} onPick={(cid) => {
+        const d = cats.get(cid)?.direction;
+        up(picker.i, { categoryId: cid, ...(d ? { type: d as MovementType } : {}) });
+        setPicker(null);
+      }} />}
     </div>
   );
 }

@@ -33,13 +33,17 @@ export function Accounts() {
   const prev12 = b.netWorth[Math.max(0, b.keys.length - 13)] ?? 0;
   const lastDate = new Map<string, string>();
   for (const m of s.movements) if (!m.deletedAt && (lastDate.get(m.account) ?? "") < m.date) lastDate.set(m.account, m.date);
-  const visible = b.accounts.filter((a) => !a.archived || Math.abs(a.current) > 0.005);
+  const visible = b.accounts.filter((a) => !a.archived);
+  const closed = b.accounts.filter((a) => a.archived && (lastDate.has(a.id) || s.accounts.find((x) => x.id === a.id)?.closedAt));
+  const kindOf = (id: string) => s.accounts.find((x) => x.id === id)?.kind;
+  const locked = visible.filter((a) => kindOf(a.id) === "deposit").reduce((n, a) => n + a.current, 0);
   const color = (id: string) => s.accounts.find((a) => a.id === id)?.color ?? "var(--s0)";
   const learned = new Set((s.settings.importProfiles ?? []).map((p) => p.account));
   const checks = memo("checks", () => new Map(s.accounts.map((a) => [a.id, balanceChecks(lines(), s.accounts, a.id)])));
   const status = (id: string) => accountStatus(s.accounts.find((x) => x.id === id), checks.get(id) ?? [], lastDate.has(id));
   const withMov = visible.filter((a) => lastDate.has(a.id));
   const verified = withMov.filter((a) => status(a.id).tone === "ok").length;
+  const [closing, setClosing] = useState<string | null>(null);
 
   return (
     <div class="stack enter">
@@ -49,7 +53,7 @@ export function Accounts() {
           <div class="big"><CountUp value={b.current.netWorth} format={eur} /></div>
           <div class="row wrap" style={{ gap: "8px" }}>
             <span class={"delta " + (b.current.netWorth >= prev12 ? "up" : "down")}>{b.current.netWorth >= prev12 ? "▲" : "▼"} {eur(Math.abs(b.current.netWorth - prev12))} in 12 mesi</span>
-            <span class="faint" style={{ fontSize: "12.5px" }}>Liquidità {eur(b.current.liquidity)} · Investito (al costo) {eur(b.current.investedAtCost)}</span>
+            <span class="faint" style={{ fontSize: "12.5px" }}>Liquidità {eur(b.current.liquidity - locked)}{Math.abs(locked) > 0.005 && <> · Vincolato {eur(locked)}</>} · Investito (al costo) {eur(b.current.investedAtCost)}</span>
           </div>
           <div style={{ marginTop: "14px" }}>
             <div class="row between" style={{ marginBottom: "4px" }}><span class="faint" style={{ fontSize: "12px" }}>Andamento</span>
@@ -108,7 +112,7 @@ export function Accounts() {
                 <Spark values={a.series.slice(-12)} color={color(a.id)} width={110} height={40} />
               </div>
               {st.text && <button class={"acc-st " + st.tone} onClick={() => setChecking(a.id)} title="Saldo reale e controlli">{st.icon} {st.text}</button>}
-              {edit === a.id && acc ? <AccountEditor a={acc} onDone={() => setEdit(null)} /> : (
+              {edit === a.id && acc ? <AccountEditor a={acc} onDone={() => setEdit(null)} onCloseAccount={() => { setEdit(null); setClosing(a.id); }} /> : (
                 <div class="row" style={{ gap: "6px", marginTop: "8px" }}>
                   <button class={"btn sm" + (st.tone === "todo" || st.tone === "warn" ? " primary" : "")} onClick={() => setChecking(a.id)}>Saldo a data</button>
                   <button class="btn sm ghost" onClick={() => setEdit(a.id)}>Colore e altro</button>
@@ -119,7 +123,26 @@ export function Accounts() {
         })}
       </div>
       {adding && <NewAccount onClose={() => setAdding(false)} />}
+      {closed.length > 0 && (
+        <details class="card closed-acc">
+          <summary><b>Conti chiusi</b> <span class="faint">· {closed.length}</span></summary>
+          <div class="list" style={{ marginTop: "8px" }}>
+            {closed.map((a) => {
+              const acc = s.accounts.find((x) => x.id === a.id);
+              return (
+                <div class="li" key={a.id} style={{ gridTemplateColumns: "auto minmax(0,1fr) auto" }}>
+                  <i class="swatch" style={{ background: color(a.id), width: "10px", height: "10px", borderRadius: "50%" }} />
+                  <div class="clickable" onClick={() => goMovements({ account: a.id, label: `Conto ${a.name} (chiuso)` })}><div class="t">{a.name} <span class="faint">· {KIND[a.kind]}</span></div>
+                    <div class="s">{acc?.closedAt ? "chiuso il " + fullDate(acc.closedAt) : "archiviato"} · saldo <span class={"money " + (Math.abs(a.current) > 0.005 ? "warn" : "")}>{eur(a.current)}</span>{Math.abs(a.current) > 0.005 && " (non è a zero)"}</div></div>
+                  <button class="btn sm ghost" onClick={() => { A.reopenAccount(a.id); toast(`${a.name} riaperto`); }}>Riapri</button>
+                </div>
+              );
+            })}
+          </div>
+        </details>
+      )}
       {checking && s.accounts.some((a) => a.id === checking) && <BalanceDialog id={checking} lastDate={lastDate.get(checking) ?? ""} onClose={() => setChecking(null)} />}
+      {closing && s.accounts.some((a) => a.id === closing) && <CloseDialog id={closing} lastDate={lastDate.get(closing) ?? ""} onClose={() => setClosing(null)} />}
       <p class="faint" style={{ fontSize: "12px" }}>Saldo del conto = saldo reale più recente che hai inserito + i movimenti successivi, <b>giroconti compresi</b> (in Movimenti, invece, «entrate meno uscite» li esclude). Senza un saldo reale il conto parte da zero e può risultare negativo: inserisci il saldo che vedi nell'app della banca con «Saldo a data».</p>
     </div>
   );
@@ -132,6 +155,7 @@ function accountStatus(acc: Account | undefined, checks: readonly CheckResult[],
   if (bad) return { tone: "warn", icon: "⚠", text: `Non torna con il saldo del ${fullDate(bad.date)}: differenza ${eur(Math.abs(bad.diff))}` };
   const anchor = checks.find((c) => c.anchor);
   if (anchor) return { tone: "ok", icon: "✓", text: `Saldo verificato al ${fullDate(anchor.date)}` };
+  if (acc.kind === "deposit") return { tone: "", icon: "🔒", text: "Si aggiorna da solo con sottoscrizioni e rientri" };
   if (!hasMov) return { tone: "", icon: "", text: "" };
   if (acc.initialBalance || acc.initialDate) return { tone: "", icon: "ⓘ", text: `Saldo di partenza ${eur(acc.initialBalance)}${acc.initialDate ? " al " + fullDate(acc.initialDate) : ""}: non verificato` };
   return { tone: "todo", icon: "!", text: "Calcolato da zero: manca il saldo reale" };
@@ -205,7 +229,7 @@ function BalanceDialog({ id, lastDate, onClose }: { id: string; lastDate: string
   );
 }
 
-function AccountEditor({ a, onDone }: { a: Account; onDone: () => void }) {
+function AccountEditor({ a, onDone, onCloseAccount }: { a: Account; onDone: () => void; onCloseAccount: () => void }) {
   const [c, setC] = useState(a.color);
   const [k, setK] = useState(a.kind);
   return (
@@ -217,7 +241,7 @@ function AccountEditor({ a, onDone }: { a: Account; onDone: () => void }) {
       <div class="row" style={{ gap: "8px" }}>
         <button class="btn sm primary" onClick={() => { A.updateAccount(a.id, { color: c, kind: k }); toast("Conto aggiornato"); onDone(); }}>Salva</button>
         <button class="btn sm ghost" onClick={onDone}>Annulla</button>
-        <label class="row" style={{ gap: "6px", marginLeft: "auto", fontSize: "12.5px" }}><input type="checkbox" checked={a.archived} onChange={(e) => A.updateAccount(a.id, { archived: (e.target as HTMLInputElement).checked })} />Archiviato</label>
+        <button class="btn sm ghost" style={{ marginLeft: "auto", color: "var(--bad-ink)" }} onClick={onCloseAccount}>Chiudi il conto…</button>
       </div>
     </div>
   );
@@ -261,6 +285,42 @@ function NewAccount({ onClose }: { onClose: () => void }) {
           <button class="btn ghost" onClick={onClose}>Annulla</button>
           <button class="btn primary" disabled={!name || !!(dup && !dup.archived)} onClick={save}>Crea conto</button>
         </div>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Chiusura del conto: data e, se serve, saldo a zero a quella data. Il conto resta nello storico. */
+function CloseDialog({ id, lastDate, onClose }: { id: string; lastDate: string; onClose: () => void }) {
+  const s = getSnap();
+  const acc = s.accounts.find((a) => a.id === id)!;
+  const [date, setDate] = useState(lastDate || todayIso());
+  const bal = date ? balanceAt(lines(), s.accounts, id, date) : 0;
+  const after = lines().filter((l) => l.account === id && l.date > date).length;
+  const notZero = Math.abs(bal) > 0.005;
+  const [zero, setZero] = useState(true);
+  const done = () => {
+    const added = notZero && zero && !(acc.checks ?? []).some((c) => c.date === date);
+    A.closeAccount(id, date, notZero && zero);
+    toast(`${acc.name} chiuso`, { label: "Annulla", run: () => { A.reopenAccount(id); if (added) A.removeBalanceCheck(id, date); } });
+    onClose();
+  };
+  return (
+    <Dialog onClose={onClose} label={"Chiudi il conto " + acc.name}>
+      <div class="row between"><h2 style={{ margin: 0, fontSize: "17px" }}>Chiudere {acc.name}?</h2><button class="icon-btn" onClick={onClose} aria-label="Chiudi"><Icon name="x" /></button></div>
+      <p class="hint" style={{ margin: "8px 0 12px" }}>Il conto sparisce dagli elenchi e dalle scelte, ma i suoi movimenti restano: analisi, grafici e patrimonio del passato non cambiano. Puoi riaprirlo quando vuoi da «Conti chiusi».</p>
+      <label class="field">Chiuso il<input class="input" type="date" value={date} onInput={(e) => setDate((e.target as HTMLInputElement).value)} /></label>
+      <div class="bal-box">
+        <div class="row between"><span class="muted">Saldo calcolato a fine giornata del {date ? fullDate(date) : "…"}</span><b class={"money " + (notZero ? "warn" : "")}>{eur(bal)}</b></div>
+        {notZero
+          ? <label class="row" style={{ gap: "8px", fontSize: "12.5px", alignItems: "flex-start" }}><input type="checkbox" checked={zero} onChange={(e) => setZero((e.target as HTMLInputElement).checked)} style={{ marginTop: "2px" }} />
+              <span>La banca l'ha chiuso a zero: aggiungi un saldo reale di 0,00 € al {fullDate(date)} (la differenza di {eur(Math.abs(bal))} viene dal saldo di partenza mancante o da movimenti non importati).</span></label>
+          : <div class="bal-res ok">✓ Il conto è a zero.</div>}
+        {after > 0 && <div class="bal-res warn">Ci sono {after} movimenti dopo questa data: restano, ma controlla la data di chiusura.</div>}
+      </div>
+      <div class="row" style={{ gap: "8px", justifyContent: "flex-end", marginTop: "14px" }}>
+        <button class="btn ghost" onClick={onClose}>Annulla</button>
+        <button class="btn primary" disabled={!date} onClick={done}>Chiudi il conto</button>
       </div>
     </Dialog>
   );

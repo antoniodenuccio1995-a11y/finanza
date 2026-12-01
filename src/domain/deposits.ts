@@ -39,11 +39,13 @@ export function syncDeposits(s: Snapshot): boolean {
     return a;
   };
 
-  // 1. sottoscrizioni non ancora classificate → giroconto verso il conto deposito
+  // 1. sottoscrizioni → giroconto verso il conto deposito. Non si toccano quelle classificate a mano
+  //    (bloccate) o da una regola del titolare; quelle classificate dall'app sì.
   for (const m of s.movements) {
-    if (m.generatedFrom || m.deletedAt || m.lock || m.type || m.splits.length) continue;
+    if (m.generatedFrom || m.deletedAt || m.lock || m.splits.length || m.ruleStatus === "rule") continue;
+    if (m.type === "transfer_out" && m.counterparty) continue;
     if (!isDepositSubscription({ ...m, amount: amountOf(m) })) continue;
-    m.type = "transfer_out"; m.counterparty = depositNameFor(m.account); m.ruleStatus = "import";
+    m.type = "transfer_out"; m.counterparty = depositNameFor(m.account); m.categoryId = ""; m.ruleStatus = "import";
     changed = true;
   }
 

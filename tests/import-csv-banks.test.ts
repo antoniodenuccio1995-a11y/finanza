@@ -211,7 +211,7 @@ describe("Tinaba", () => {
     expect(byDesc(r, "Bonifico ricevuto da LUIGI BIANCHI")).toMatchObject({ amount: 30, type: "", counterparty: "", ruleStatus: "" });
     expect(byDesc(r, "Movimento misterioso")).toMatchObject({ amount: 5, inputIssue: "Direzione movimento Tinaba non riconosciuta" });
     expect(byDesc(r, "Pagamento negozio")).toMatchObject({ amount: -8, inputIssue: "" });
-    expect(byDesc(r, "Nuova sottoscrizione conto deposito")).toMatchObject({ amount: -1000, date: "2025-06-15" });
+    expect(byDesc(r, "Nuova sottoscrizione conto deposito")).toMatchObject({ amount: -1000, date: "2025-06-15", type: "transfer_out", counterparty: "Tinaba Conto deposito", ruleStatus: "import" });
   });
 
   it("rientro conto deposito diviso in capitale e interessi", async () => {
