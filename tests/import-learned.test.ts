@@ -125,6 +125,15 @@ describe("procedura guidata: proposta e lettura", () => {
     expect(inv.rows.map((r) => r.amount)).toEqual([-12.5, 3]);
   });
 
+  it("descrizione: la colonna più varia (esercente); quella che si ripete è il tipo operazione", () => {
+    const t = tableFromText(["Data;Descrizione;Dettagli;Importo",
+      "05/01/2026;PAGAMENTO CARTA;SUPERMERCATO TEST;-45,30", "10/01/2026;BONIFICO RICEVUTO;DITTA PROVA;1500,00",
+      "12/01/2026;PAGAMENTO CARTA;PIZZERIA TEST;-28,50", "14/01/2026;PAGAMENTO CARTA;BAR TEST;-1,20"].join("\n"));
+    const d = guessDraft(t);
+    expect(d.columns.description).toEqual(["DETTAGLI"]);
+    expect(d.columns.sourceType).toBe("DESCRIZIONE");
+  });
+
   it("descrizione da più colonne e codice operazione univoco", () => {
     const t = tableFromText("Data;Beneficiario;Dettagli;Importo;Riferimento\n15/01/2026;NEGOZIO TEST;CARTA 1234;-12,50;A1\n16/01/2026;NEGOZIO TEST;CARTA 1234;-3,00;A2");
     const d = guessDraft(t);

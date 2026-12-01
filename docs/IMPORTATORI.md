@@ -145,3 +145,30 @@ const res = await parseBankFile(file, { xlsx, ownerNames: settings.ownerNames })
   cancellazione delle categorie al primo salvataggio (bug v3.10: es. "Tasse / F24" e i dividendi
   Trade Republic perdevano la categoria).
 - Le regole dell'utente non sono applicate qui: l'app le applica dopo l'import.
+
+## Banche imparate in app (`src/import/learned.ts`)
+
+Per le banche senza importatore dedicato (BBVA, Widiba, Fineco…) il titolare insegna il formato una volta
+con la procedura guidata (*Importa → Insegna una nuova banca*, oppure si apre da sola quando un file non è
+riconosciuto). Il formato è un `ImportProfile` in `Settings.importProfiles`: viaggia con la sincronizzazione.
+
+- **Lettura**: `.csv`/`.txt`/`.tsv` in UTF-8 o Windows-1252, separatore indovinato (`;` `,` tabulazione `|`);
+  `.xls`/`.xlsx` (anche gli HTML travestiti da .xls) con SheetJS, primo foglio. I PDF non si leggono.
+- **Intestazioni**: la riga, tra le prime 30, con più parole tipiche (Data, Importo, Descrizione, Causale,
+  Entrate, Uscite, Dare, Avere…). Le colonne si indicano con l'intestazione normalizzata (`headerKeys`:
+  maiuscole senza accenti, `#2` per i doppioni, `COL_i` se vuota), così spostare le colonne non conta.
+- **Proposta automatica** (`guessDraft`): data (non quella valuta), data valuta, importo con il segno
+  oppure uscite/entrate separate, colonna del segno D/A se l'importo è sempre positivo, valuta, codice
+  operazione (valori tutti diversi). Descrizione = la colonna di testo con più valori diversi (esercente,
+  beneficiario); un'altra che si ripete molto («Pagamento carta», «Bonifico») diventa il tipo operazione.
+- **Righe**: escluse quelle senza data o importo (preamboli, totali) e le righe di saldo («Saldo iniziale»,
+  «Saldo finale», «Saldo al …»). Importi all'italiana e all'inglese, segno in fondo o tra parentesi, senza
+  arrotondamenti. Date: Excel, `GG/MM/AAAA`, `AAAA-MM-GG`, `GG.MM.AA`, `15 gen 2026`…
+- **Riconoscimento** (`matchProfile`): tutte le colonne usate presenti e intestazioni quasi uguali
+  (Jaccard ≥ 0,75). I formati imparati valgono **prima** degli importatori dedicati (es. un file Widiba con
+  le colonne di Banca Sella va in Widiba). Un file che non corrisponde a niente dà `UnknownFormatError`:
+  l'app apre la procedura guidata invece di metterlo in Banca Sella o Revolut.
+- **Doppioni**: come per le altre banche (`dedupeKeys`): codice operazione, se c'è, e firma.
+  Un formato nuovo per lo stesso file sostituisce il vecchio; *Conto o colonne sbagliate?* toglie
+  l'importazione appena fatta e la rifà con il formato giusto.
+

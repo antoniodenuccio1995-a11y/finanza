@@ -287,14 +287,14 @@ label.field { display: grid; gap: 5px; font-size: 12px; color: var(--text-2); fo
 }
 
 /* drawer / dialog */
-.scrim { position: fixed; inset: 0; z-index: 50; background: rgba(4, 7, 12, .55); backdrop-filter: blur(3px); animation: fade 200ms var(--ease-out) both; }
+.scrim { position: fixed; inset: 0; z-index: 53; background: rgba(4, 7, 12, .55); backdrop-filter: blur(3px); animation: fade 200ms var(--ease-out) both; }
 .drawer {
-  position: fixed; z-index: 51; top: 0; right: 0; bottom: 0; width: min(480px, 100vw); overflow: auto; padding: 20px;
+  position: fixed; z-index: 54; top: 0; right: 0; bottom: 0; width: min(480px, 100vw); overflow: auto; padding: 20px;
   background: var(--surface-1); border-left: 1px solid var(--line-2); box-shadow: -20px 0 60px -20px rgba(0,0,0,.5);
   animation: slide-in 240ms var(--ease-out) both;
 }
 .dialog {
-  position: fixed; z-index: 51; left: 50%; top: 50%; width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 40px); overflow: auto; padding: 20px;
+  position: fixed; z-index: 54; left: 50%; top: 50%; width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 40px); overflow: auto; padding: 20px;
   transform: translate(-50%, -50%); background: var(--surface-1); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: var(--shadow);
   animation: pop 220ms var(--ease-out) both;
 }
@@ -306,7 +306,7 @@ label.field { display: grid; gap: 5px; font-size: 12px; color: var(--text-2); fo
 @media (max-width: 860px) { .toast-wrap { bottom: 96px; } }
 
 /* popover picker */
-.picker { position: fixed; z-index: 55; width: 300px; max-height: 380px; overflow: auto; padding: 6px; border-radius: 16px; background: var(--surface-1); border: 1px solid var(--line-2); box-shadow: 0 20px 50px -12px rgba(0,0,0,.6); animation: pop-in 160ms var(--ease-out) both; transform-origin: top left; }
+.picker { position: fixed; z-index: 56; width: 300px; max-height: 380px; overflow: auto; padding: 6px; border-radius: 16px; background: var(--surface-1); border: 1px solid var(--line-2); box-shadow: 0 20px 50px -12px rgba(0,0,0,.6); animation: pop-in 160ms var(--ease-out) both; transform-origin: top left; }
 .picker input { width: 100%; margin-bottom: 6px; }
 .picker button { display: flex; width: 100%; align-items: center; gap: 9px; padding: 8px 9px; border: 0; border-radius: 10px; background: none; cursor: pointer; text-align: left; }
 .picker button:hover, .picker button.on { background: var(--surface-3); }
@@ -500,5 +500,8 @@ tr.clickable td { transition: background-color 120ms ease; }
 .teach .t-more summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--text-2); margin-bottom: 10px; }
 .teach .t-prev td { padding: 7px 8px; }
 .teach .t-foot { justify-content: flex-end; gap: 8px; margin-top: 18px; position: sticky; bottom: -20px; padding: 12px 0 2px; background: linear-gradient(transparent, var(--surface-1) 30%); }
-@media (max-width: 560px) { .teach .t-fields { grid-template-columns: 1fr; } .teach .t-foot .btn.primary { flex: 1; justify-content: center; } }
+@media (max-width: 560px) {
+  .teach .t-fields { grid-template-columns: 1fr; } .teach .t-foot .btn.primary { flex: 1; justify-content: center; } .teach .t-foot .btn.ghost { display: none; }
+  .teach .t-amount .seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } .teach .t-amount .seg button { white-space: normal; line-height: 1.25; }
+}
 .profile-li .s code { font-size: 11.5px; }

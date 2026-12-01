@@ -33,9 +33,9 @@ export function ImportView() {
       files.current = new Map(bank.map((f) => [f.name, f]));
       const r = await A.importBankFiles(bank); setReports(r);
       const added = r.reduce((n, x) => n + x.added, 0), unknown = r.filter((x) => x.unknown);
-      toast(added ? `${added} movimenti nuovi importati` : unknown.length ? "Formato da insegnare" : "Nessun movimento nuovo");
-      // un solo file sconosciuto: la procedura guidata si apre subito
+      // un solo file sconosciuto: la procedura guidata si apre subito (senza avviso sopra)
       if (unknown.length === 1) setTeach(files.current.get(unknown[0].file) ?? null);
+      if (added || unknown.length !== 1) toast(added ? `${added} movimenti nuovi importati` : unknown.length ? "Alcuni file sono da insegnare" : "Nessun movimento nuovo");
     }
     catch (e) { toast((e as Error).message); }
     finally { setBusy(false); }

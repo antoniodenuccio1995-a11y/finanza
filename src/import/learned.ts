@@ -236,11 +236,22 @@ export function guessDraft(table: Table, headerRow = findHeaderRow(table.matrix)
   c.currency = pick(["DIVISA", "VALUTA", "CURRENCY", "MONEDA"], isCurrencyCol);
   const textLen = (k: string) => { const v = col(k).filter((x) => typeof x === "string"); return v.length ? v.reduce((n: number, x) => n + String(x).length, 0) / v.length : 0; };
   const isTextCol = (k: string) => textLen(k) > 0 && !isDateCol(k) && !isNumCol(k);
-  const desc = pick(["DESCRIZIONE ESTESA", "DESCRIZIONE OPERAZIONE", "DESCRIZIONE", "DETTAGLI", "DETTAGLIO", "DESCRIPTION", "CONCEPTO", "MOVIMENTO", "OPERAZIONE"], isTextCol);
-  const causale = pick(["CAUSALE", "TIPOLOGIA", "TIPO OPERAZIONE", "TIPO", "CATEGORIA"], isTextCol);
-  if (desc) { c.description = [desc]; c.sourceType = causale; }
-  else if (causale) c.description = [causale];
-  else { const k = keys.filter((x) => !used.has(x) && isTextCol(x)).sort((a, b) => textLen(b) - textLen(a))[0]; if (k) { used.add(k); c.description = [k]; } }
+  // Colonne di testo candidate: la descrizione è quella con più valori diversi (l'esercente o il
+  // beneficiario); un'altra che si ripete molto ("Pagamento carta", "Bonifico") è il tipo operazione.
+  const DESC_WORDS = ["DESCRIZIONE", "DETTAGL", "BENEFICIARIO", "CONTROPARTE", "ESERCENTE", "DESCRIPTION", "CONCEPTO", "MOVIMENTO", "OPERAZIONE", "CAUSALE", "TIPOLOGIA", "TIPO", "CATEGORIA"];
+  const variety = (k: string) => { const v = col(k).map((x) => norm(x)); return v.length ? new Set(v).size / v.length : 0; };
+  const texts = keys.filter((k) => !used.has(k) && isTextCol(k) && DESC_WORDS.some((w) => k.includes(w)))
+    .map((k) => ({ k, v: variety(k), prio: DESC_WORDS.findIndex((w) => k.includes(w)) }));
+  const byVariety = [...texts].sort((a, b) => b.v - a.v || a.prio - b.prio);
+  if (byVariety.length) {
+    c.description = [byVariety[0].k];
+    const rest = byVariety.slice(1).sort((a, b) => a.v - b.v || a.prio - b.prio);
+    if (rest.length && rest[0].v < 0.8) c.sourceType = rest[0].k;
+    used.add(byVariety[0].k);
+  } else {
+    const k = keys.filter((x) => !used.has(x) && isTextCol(x)).sort((a, b) => textLen(b) - textLen(a))[0];
+    if (k) { used.add(k); c.description = [k]; }
+  }
   c.externalId = pick(["CODICE IDENTIFICATIVO", "IDENTIFICATIVO", "ID OPERAZIONE", "NUMERO OPERAZIONE", "RIFERIMENTO", "CRO", "TRN", "ID TRANSAZIONE", "TRANSACTION ID"],
     (k) => { const v = col(k).map(String); return v.length > 0 && new Set(v).size === v.length; });
   const dateOrder = guessDateOrder(c.date ? col(c.date) : []);

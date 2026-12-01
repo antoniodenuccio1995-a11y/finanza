@@ -11,6 +11,7 @@ Sostituisce il file unico v3.10 (`finanza_personale_v3_10_3B…html`), che resta
 - **File unico:** `npm run build:file` crea `dist-file/FinanzaPersonale.html`, da aprire con doppio clic anche offline, come la v3.10.
 - **Dalla v3.10:** nella vecchia app *Backup → Esporta JSON*, poi nella v4 *Importa → Carica backup JSON*. Vengono convertiti movimenti, categorie, regole, giroconti, quote, cestino, saldi iniziali e piano budget; i campi senza equivalente restano conservati nel movimento (`legacy`).
 - **Il tuo nome** (Importa o Impostazioni): serve a riconoscere i giroconti verso te stesso («ricarica da …»). Non è scritto nel codice.
+- **Altre banche** (BBVA, Widiba, Fineco…): crea il conto da *Conti → Nuovo conto* (o direttamente dalla procedura) e carica l'estratto conto Excel o CSV: la prima volta indichi le colonne, poi l'app riconosce da sola i file di quella banca. Dettagli in [docs/IMPORTATORI.md](docs/IMPORTATORI.md).
 - **Prova senza dati:** «Esplora con dati dimostrativi» (inventati, si rimuovono con un clic).
 
 ## Pagine

@@ -73,7 +73,7 @@ export function TeachFormat({ file, onClose, onDone }: { file: File; onClose: ()
   const setCol = (patch: Partial<ProfileColumns>) => setDraft({ ...draft, columns: { ...draft.columns, ...patch } });
   // funzione, non componente: così i menu non vengono ricreati a ogni modifica
   const col = ({ label, value, onChange, optional = true, hint }: { label: string; value: string; onChange: (k: string) => void; optional?: boolean; hint?: string }) => (
-    <label class="field">{label}{!optional && <b class="req">*</b>}
+    <label class="field"><span>{label}{!optional && <b class="req">*</b>}</span>
       <select class="input" value={value} onChange={(e) => onChange((e.target as HTMLSelectElement).value)}>
         <option value="">{optional ? "— nessuna —" : "Scegli la colonna…"}</option>
         {opts.map((o) => <option key={o.k} value={o.k}>{o.text}</option>)}
@@ -125,7 +125,7 @@ export function TeachFormat({ file, onClose, onDone }: { file: File; onClose: ()
               </select>
             </label>
             {account === NEW && <>
-              <label class="field">Nome del conto nuovo<b class="req">*</b>
+              <label class="field"><span>Nome del conto nuovo<b class="req">*</b></span>
                 <input class="input" value={newName} placeholder="es. BBVA, Widiba" autoFocus onInput={(e) => setNewName((e.target as HTMLInputElement).value)} />
                 {dupName && <span class="faint" style={{ fontSize: "11.5px", fontWeight: 450 }}>Esiste già: userò il conto {accName}.</span>}
               </label>
