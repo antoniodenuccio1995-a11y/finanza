@@ -11,12 +11,18 @@ import type { SheetInput } from "./workbook.ts";
 
 export const SELLA_ACCOUNT = "Banca Sella";
 
-export function parseSellaSheet({ xlsx, ws, matrix }: SheetInput, ctx: ImportContext): ParsedImport {
-  let hr = -1;
+/** Riga delle intestazioni Sella (Data operazione, Importo, Descrizione) nelle prime 30, -1 se manca. */
+export function sellaHeaderRow(matrix: unknown[][]): number {
   for (let i = 0; i < Math.min(30, matrix.length); i++) {
-    const n = matrix[i].map(norm);
-    if (n.some((x) => x.includes("DATA OPERAZIONE")) && n.some((x) => x === "IMPORTO") && n.some((x) => x.includes("DESCRIZIONE"))) { hr = i; break; }
+    const n = (matrix[i] ?? []).map(norm);
+    if (n.some((x) => x.includes("DATA OPERAZIONE")) && n.some((x) => x === "IMPORTO") && n.some((x) => x.includes("DESCRIZIONE"))) return i;
   }
+  return -1;
+}
+export const isSellaSheet = (matrix: unknown[][]) => sellaHeaderRow(matrix) >= 0;
+
+export function parseSellaSheet({ xlsx, ws, matrix }: SheetInput, ctx: ImportContext): ParsedImport {
+  const hr = sellaHeaderRow(matrix);
   if (hr < 0) {
     throw new Error("File Excel non riconosciuto: nelle prime 30 righe non ci sono le intestazioni di Banca Sella (Data operazione, Descrizione, Importo), Poste Italiane o Easy Bank.");
   }

@@ -126,6 +126,42 @@ export interface Settings {
   hideAmounts: boolean;
   /** Nomi dei gruppi di spesa cambiati dal titolare (id gruppo -> nome). */
   groupLabels?: Record<string, string>;
+  /** Formati di estratto conto insegnati in app (banche senza importatore dedicato). */
+  importProfiles?: ImportProfile[];
+}
+
+/**
+ * Formato di estratto conto insegnato dal titolare: quali colonne usare e come leggerle.
+ * Le colonne sono indicate con l'intestazione normalizzata (vedi headerKeys), così il file
+ * resta riconosciuto anche se la banca sposta le colonne.
+ */
+export interface ImportProfile {
+  id: string;
+  label: string; // es. "BBVA · Excel"
+  account: string; // conto in cui finiscono i movimenti
+  format: "csv" | "excel";
+  delimiter: string; // CSV: separatore; Excel: ""
+  headers: string[]; // intestazioni del file da cui è stato imparato: servono a riconoscerlo
+  columns: ProfileColumns;
+  amountMode: "signed" | "split"; // una colonna con il segno, oppure entrate e uscite separate
+  invert: boolean; // le uscite arrivano positive: si cambia il segno
+  dateOrder: "dmy" | "mdy" | "ymd"; // ordine delle date scritte come testo
+  learnedFrom: string; // nome del file da cui è stato imparato
+  createdAt: string;
+}
+
+/** Colonne del formato ("" = non usata). */
+export interface ProfileColumns {
+  date: string;
+  description: string[]; // una o più colonne, unite
+  amount: string; // amountMode "signed"
+  sign: string; // facoltativa: colonna D/A, +/- che dà il segno all'importo
+  debit: string; // amountMode "split": uscite
+  credit: string; // amountMode "split": entrate
+  valueDate: string;
+  currency: string;
+  externalId: string;
+  sourceType: string; // tipo operazione secondo la banca (es. "Pagamento POS")
 }
 
 export interface Snapshot {

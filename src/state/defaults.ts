@@ -31,7 +31,7 @@ export const defaultRules = (): Rule[] =>
   R.map(([contains, type, categoryId, sign]) => ({ id: uid(), account: "", contains, sign: sign ?? (type === "income" ? "+" : "-"), type, categoryId, counterparty: "", priority: 50, active: true }));
 
 export const defaultSettings = (): Settings => ({
-  ownerNames: [], theme: "auto", accent: "indaco", reduceMotion: "auto", monthStartDay: 1, hideAmounts: false,
+  ownerNames: [], theme: "auto", accent: "indaco", reduceMotion: "auto", monthStartDay: 1, hideAmounts: false, importProfiles: [],
 });
 
 export const DEFAULT_BUDGET: Record<string, number> = {

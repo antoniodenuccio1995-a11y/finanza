@@ -1,7 +1,7 @@
 // Importatori Excel con workbook sintetici creati con SheetJS.
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
-import { parseBankFile, type ParsedRow, type XLSXLike } from "../src/import/index.ts";
+import { isUnknownFormat, parseBankFile, type ParsedRow, type XLSXLike } from "../src/import/index.ts";
 import { signature } from "../src/domain/movement.ts";
 
 const OWNER = ["Mario Rossi"];
@@ -166,15 +166,19 @@ describe("riconoscimento del file", () => {
   };
 
   it("CSV sconosciuto, vuoto, estensione non supportata", async () => {
-    await expect(parseBankFile(csvFile("x.csv", "colonna1,colonna2\n1,2"), { ownerNames: [] })).rejects.toThrow(/CSV non riconosciuto/);
-    await expect(parseBankFile(csvFile("x.csv", ""), { ownerNames: [] })).rejects.toThrow("CSV vuoto");
-    await expect(parseBankFile(csvFile("x.pdf", "x"), { ownerNames: [] })).rejects.toThrow(/Formato non supportato/);
+    const unknown = await parseBankFile(csvFile("x.csv", "colonna1,colonna2\n1,2"), { ownerNames: [] }).catch((e) => e);
+    expect(isUnknownFormat(unknown)).toBe(true);
+    expect(unknown.message).toMatch(/Non conosco ancora il formato/);
+    await expect(parseBankFile(csvFile("x.csv", ""), { ownerNames: [] })).rejects.toThrow(/vuoto/);
+    await expect(parseBankFile(csvFile("x.pdf", "x"), { ownerNames: [] })).rejects.toThrow(/PDF/);
+    await expect(parseBankFile(csvFile("x.docx", "x"), { ownerNames: [] })).rejects.toThrow(/Formato non supportato/);
   });
 
   it("Excel senza libreria XLSX o con intestazioni sconosciute", async () => {
     const f = workbookFile("x.xlsx", [["A", "B"], [1, 2]], "xlsx");
     await expect(parseBankFile(f, { ownerNames: [] })).rejects.toThrow(/libreria XLSX/);
-    await expect(parseBankFile(f, { xlsx: XLSX, ownerNames: [] })).rejects.toThrow(/File Excel non riconosciuto/);
+    const e = await parseBankFile(f, { xlsx: XLSX, ownerNames: [] }).catch((x) => x);
+    expect(isUnknownFormat(e)).toBe(true);
   });
 
   it("estensione in maiuscolo e intestazioni con accenti/maiuscole diverse", async () => {
