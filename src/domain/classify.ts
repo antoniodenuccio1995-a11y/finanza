@@ -122,6 +122,7 @@ export function statusOf(m: Movement, byId?: Map<string, Movement>): Status {
     if (!m.matchedTo) return { kind: "warn", label: "Giroconto non abbinato", code: "transfer" };
     const pair = byId?.get(m.matchedTo);
     if (byId && (!pair || pair.deletedAt)) return { kind: "warn", label: "Gemello del giroconto nel cestino", code: "transfer" };
+    if (m.matchedTo.startsWith("gen:")) return { kind: "ok", label: amountOf(m) < 0 ? "Versato sul conto deposito" : "Rientrato dal conto deposito", code: "ok" };
     return { kind: "ok", label: m.manualMatch ? "Giroconto collegato a mano" : "Giroconto abbinato", code: "ok" };
   }
   if ((m.type === "advance_out" || m.type === "refund_in") && !m.counterparty) return { kind: "warn", label: "Controparte mancante", code: "counterparty" };
