@@ -227,13 +227,28 @@ export const findAccount = (name: string) => getSnap().accounts.find((a) => norm
  * Nuovo conto (es. "BBVA", "Widiba"). Il nome è anche l'identificativo che finisce nei movimenti:
  * se esiste già un conto con quel nome lo restituisce senza crearne un altro.
  */
-export function createAccount(p: { name: string; kind: Account["kind"]; color?: string; initialBalance?: number; initialDate?: string }): string {
+export function createAccount(p: { name: string; kind: Account["kind"]; color?: string; check?: { date: string; balance: number } }): string {
   const name = p.name.trim().replace(/\s+/g, " ");
   if (!name) throw new Error("Scrivi il nome del conto");
   const dup = findAccount(name);
-  if (dup) { if (dup.archived) updateAccount(dup.id, { archived: false }); return dup.id; }
-  mutate((s) => { s.accounts.push({ id: name, name, kind: p.kind, color: p.color || nextAccountColor(s.accounts), initialBalance: p.initialBalance ?? 0, initialDate: p.initialDate ?? "", archived: false }); });
-  return name;
+  if (dup) { if (dup.archived) updateAccount(dup.id, { archived: false }); }
+  else mutate((s) => { s.accounts.push({ id: name, name, kind: p.kind, color: p.color || nextAccountColor(s.accounts), initialBalance: 0, initialDate: "", archived: false }); });
+  const id = dup?.id ?? name;
+  if (p.check) addBalanceCheck(id, p.check.date, p.check.balance);
+  return id;
+}
+
+/** Saldo reale del conto a fine giornata `date` (sostituisce un saldo già inserito per lo stesso giorno). */
+export function addBalanceCheck(id: string, date: string, balance: number) {
+  mutate((s) => {
+    const a = s.accounts.find((x) => x.id === id);
+    if (!a) return;
+    a.checks = [...(a.checks ?? []).filter((c) => c.date !== date), { date, balance: Math.round(balance * 100) / 100, at: new Date().toISOString() }]
+      .sort((x, y) => x.date.localeCompare(y.date));
+  });
+}
+export function removeBalanceCheck(id: string, date: string) {
+  mutate((s) => { const a = s.accounts.find((x) => x.id === id); if (a) a.checks = (a.checks ?? []).filter((c) => c.date !== date); });
 }
 
 // ---------- formati insegnati in app ----------

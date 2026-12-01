@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Account, Line, MovementType } from "../src/domain/types.ts";
 import { accountBalances, currentBalances, netInvested, netWorthSeries, openAdvances } from "../src/analytics/index.ts";
+import { balanceAt, balanceChecks } from "../src/analytics/balances.ts";
 
 let seq = 0;
 function mk(account: string, date: string, amount: number, type: MovementType, extra: Partial<Line> = {}): Line {
@@ -105,3 +106,63 @@ describe("openAdvances", () => {
     expect(openAdvances([])).toEqual({ items: [], totals: { advanced: 0, refunded: 0, outstanding: 0 }, openCount: 0 });
   });
 });
+
+describe("saldo reale a una data (checks)", () => {
+  // conto calcolato da zero: +2000 −300 −500 (giroconto) = 1200 a fine gennaio-febbraio
+  const own = [
+    mk("Sella", "2026-01-10", 2000, "income"),
+    mk("Sella", "2026-01-15", -300, "expense"),
+    mk("Sella", "2026-02-01", -500, "transfer_out"),
+    mk("Sella", "2026-02-10", -100, "expense"),
+  ];
+  const withChecks = (checks: { date: string; balance: number; at?: string }[], base = acc("Sella", 0)): Account[] =>
+    [{ ...base, checks: checks.map((c) => ({ at: "2026-03-01T10:00:00Z", ...c })) }];
+
+  it("il saldo reale più recente è il punto di partenza: il conto torna con la banca e lo storico si ricostruisce", () => {
+    const a = withChecks([{ date: "2026-02-05", balance: 5200 }]);
+    const b = accountBalances(own, a, { granularity: "month" });
+    // a fine 5 febbraio la banca dice 5200: prima del 10/1 c'erano 5200 − 1200 = 4000
+    expect(b.accounts[0].series).toEqual([5700, 5100]);
+    expect(balanceAt(own, a, "Sella", "2026-02-05")).toBe(5200);
+    expect(balanceAt(own, a, "Sella", "2026-01-09")).toBe(4000);
+    expect(b.current.byAccount.Sella).toBe(5100);
+  });
+
+  it("vale il giorno intero (movimenti di quel giorno compresi) e sostituisce il vecchio saldo iniziale", () => {
+    const a = withChecks([{ date: "2026-02-10", balance: 900 }], acc("Sella", 7777, "2026-01-01"));
+    expect(currentBalances(own, a).byAccount.Sella).toBe(900);
+    expect(balanceAt(own, a, "Sella", "2026-02-09")).toBe(1000);
+  });
+
+  it("importare dopo movimenti più vecchi non sposta il saldo verificato", () => {
+    const a = withChecks([{ date: "2026-02-28", balance: 1500 }]);
+    const before = balanceAt(own, a, "Sella", "2026-02-28");
+    const more = [...own, mk("Sella", "2025-12-20", -40, "expense"), mk("Sella", "2026-02-27", 60, "income")];
+    expect(balanceAt(more, a, "Sella", "2026-02-28")).toBe(before);
+    expect(before).toBe(1500);
+  });
+
+  it("controllo: i saldi più vecchi tornano o no rispetto al punto di partenza", () => {
+    const a = withChecks([
+      { date: "2026-02-28", balance: 1500 },
+      { date: "2026-01-31", balance: 2200 }, // calcolato: 1500 − (−500 −100) = 2100 → diff +100: nell'app il periodo vale 100 in più
+      { date: "2026-01-12", balance: 2000 }, // calcolato: 2100 − (−300) = 2400 → diff −400: nell'app il periodo vale 400 in meno
+    ]);
+    const r = balanceChecks(own, a, "Sella");
+    expect(r.map((x) => [x.date, x.computed, x.diff, x.anchor])).toEqual([
+      ["2026-02-28", 1500, 0, true],
+      ["2026-01-31", 2100, 100, false],
+      ["2026-01-12", 2400, -400, false],
+    ]);
+    const ok = balanceChecks(own, withChecks([{ date: "2026-02-28", balance: 1500 }, { date: "2026-01-31", balance: 2100 }]), "Sella");
+    expect(ok[1].diff).toBe(0);
+  });
+
+  it("a parità di data vale l'ultimo inserito; la serie arriva fino alla data del saldo reale", () => {
+    const a = withChecks([{ date: "2026-04-15", balance: 10, at: "2026-04-15T08:00:00Z" }, { date: "2026-04-15", balance: 20, at: "2026-04-15T09:00:00Z" }]);
+    const b = accountBalances(own, a, { granularity: "month" });
+    expect(b.keys).toEqual(["2026-01", "2026-02", "2026-03", "2026-04"]);
+    expect(b.current.byAccount.Sella).toBe(20);
+  });
+});
+

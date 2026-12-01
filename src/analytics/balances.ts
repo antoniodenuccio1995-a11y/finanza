@@ -1,11 +1,21 @@
 // Saldi dei conti nel tempo, liquidità totale, capitale investito netto e patrimonio.
-import type { Account, Line } from "../domain/types.ts";
+import type { Account, BalanceCheck, Line } from "../domain/types.ts";
 import { monthKey } from "../domain/movement.ts";
 import { dayNum, fromDayNum, monthFromIndex, monthIndex } from "./dates.ts";
 import { investedOf, isInvestLine, type MonthOptions } from "./common.ts";
 import { round2 } from "./stats.ts";
 
-interface AccountRef { id: string; name: string; kind: Account["kind"]; archived: boolean; known: boolean; initialBalance: number; initialDate: string }
+interface AccountRef { id: string; name: string; kind: Account["kind"]; archived: boolean; known: boolean; initialBalance: number; initialDate: string; anchor: BalanceCheck | null }
+
+/** Saldo reale più recente del conto (a parità di data, l'ultimo inserito): è il punto di partenza. */
+export function anchorOf(a: Pick<Account, "checks">): BalanceCheck | null {
+  let best: BalanceCheck | null = null;
+  for (const c of a.checks ?? []) {
+    if (!c?.date || !Number.isFinite(Number(c.balance))) continue;
+    if (!best || c.date > best.date || (c.date === best.date && (c.at || "") > (best.at || ""))) best = c;
+  }
+  return best;
+}
 
 /** Conti noti + conti che compaiono solo nelle righe (saldo iniziale 0). */
 function accountRefs(lines: readonly Line[], accounts: readonly Account[]): { refs: AccountRef[]; index: Map<string, number> } {
@@ -15,29 +25,69 @@ function accountRefs(lines: readonly Line[], accounts: readonly Account[]): { re
     if (index.has(a.id)) continue;
     index.set(a.id, refs.length);
     if (a.name && a.name !== a.id && !index.has(a.name)) index.set(a.name, refs.length);
-    refs.push({ id: a.id, name: a.name || a.id, kind: a.kind, archived: a.archived, known: true, initialBalance: Number(a.initialBalance) || 0, initialDate: a.initialDate || "" });
+    refs.push({ id: a.id, name: a.name || a.id, kind: a.kind, archived: a.archived, known: true, initialBalance: Number(a.initialBalance) || 0, initialDate: a.initialDate || "", anchor: anchorOf(a) });
   }
   const extra = new Set<string>();
   for (const l of lines) if (!index.has(l.account)) extra.add(l.account);
   for (const id of [...extra].sort()) {
     index.set(id, refs.length);
-    refs.push({ id, name: id || "Senza conto", kind: "other", archived: false, known: false, initialBalance: 0, initialDate: "" });
+    refs.push({ id, name: id || "Senza conto", kind: "other", archived: false, known: false, initialBalance: 0, initialDate: "", anchor: null });
   }
   return { refs, index };
 }
 
 /**
- * Base del conto: saldo "prima di ogni riga". Con initialDate il saldo iniziale è riferito a
- * quella data e comprende già le righe precedenti, che quindi vanno tolte per ricostruire lo storico.
+ * Base del conto: saldo "prima di ogni riga".
+ * - Con un saldo reale (checks): è il saldo a fine giornata del più recente, quindi comprende già
+ *   le righe fino a quel giorno incluso, che vanno tolte. Così il saldo torna con la banca anche se
+ *   dopo si importano movimenti più vecchi.
+ * - Altrimenti, con initialDate il saldo iniziale è riferito a quella data e comprende già le righe
+ *   precedenti, che quindi vanno tolte per ricostruire lo storico.
  */
 function bases(lines: readonly Line[], refs: readonly AccountRef[], index: Map<string, number>): Float64Array {
-  const base = Float64Array.from(refs.map((r) => r.initialBalance));
+  const base = Float64Array.from(refs.map((r) => (r.anchor ? Number(r.anchor.balance) : r.initialBalance)));
   for (const l of lines) {
     const i = index.get(l.account)!;
-    const d = refs[i].initialDate;
-    if (d && l.date && l.date < d) base[i] -= l.amount;
+    const r = refs[i];
+    if (!l.date) continue;
+    if (r.anchor) { if (l.date <= r.anchor.date) base[i] -= l.amount; }
+    else if (r.initialDate && l.date < r.initialDate) base[i] -= l.amount;
   }
   return base;
+}
+
+export interface CheckResult {
+  date: string;
+  /** Saldo inserito dal titolare. */
+  balance: number;
+  /** Saldo calcolato dall'app a fine giornata. */
+  computed: number;
+  /** balance − computed: 0 = torna. Per un saldo più vecchio del punto di partenza vale (movimenti nell'app − movimenti reali) nel periodo in mezzo: positivo = manca un'uscita o c'è un'entrata doppia. */
+  diff: number;
+  /** È il punto di partenza (il saldo reale più recente). */
+  anchor: boolean;
+}
+
+/** Saldo calcolato del conto a fine giornata `date` (con il punto di partenza attuale). */
+export function balanceAt(lines: readonly Line[], accounts: readonly Account[], id: string, date: string): number {
+  return currentBalances(lines, accounts, date).byAccount[id] ?? 0;
+}
+
+/** Controllo dei saldi reali di un conto, dal più recente: il primo è il punto di partenza. */
+export function balanceChecks(lines: readonly Line[], accounts: readonly Account[], id: string): CheckResult[] {
+  const acc = accounts.find((a) => a.id === id);
+  if (!acc?.checks?.length) return [];
+  const anchor = anchorOf(acc);
+  const own = lines.filter((l) => l.account === id);
+  const base = bases(own, [{ id, name: id, kind: acc.kind, archived: acc.archived, known: true, initialBalance: 0, initialDate: "", anchor }], new Map([[id, 0]]))[0];
+  return [...acc.checks].sort((a, b) => (a.date === b.date ? (b.at || "").localeCompare(a.at || "") : b.date.localeCompare(a.date))).map((c) => {
+    let computed = base;
+    for (const l of own) if (l.date && l.date <= c.date) computed += l.amount;
+    computed = round2(computed);
+    const isAnchor = c === anchor;
+    const diff = isAnchor ? 0 : round2(Number(c.balance) - computed);
+    return { date: c.date, balance: Number(c.balance), computed: isAnchor ? Number(c.balance) : computed, diff: Math.abs(diff) < 0.005 ? 0 : diff, anchor: isAnchor };
+  });
 }
 
 export interface CurrentBalances {
@@ -127,7 +177,9 @@ export function accountBalances(lines: readonly Line[], accounts: readonly Accou
       if (!opts.from && k < lo) lo = k;
       if (!opts.to && k > hi) hi = k;
     }
-    if (!opts.from) for (const r of refs) if (r.initialDate) lo = Math.min(lo, toKeyNum(r.initialDate));
+    if (!opts.from) for (const r of refs) if (r.initialDate && !r.anchor) lo = Math.min(lo, toKeyNum(r.initialDate));
+    // la serie arriva fino al saldo reale più recente (es. "oggi"), anche se dopo non ci sono movimenti
+    if (!opts.to && lo !== Infinity) for (const r of refs) if (r.anchor) hi = Math.max(hi, toKeyNum(r.anchor.date));
     if (!opts.to && hi === -Infinity && lo !== Infinity) hi = lo;
   }
   const n = Number.isFinite(lo) && Number.isFinite(hi) && hi >= lo ? hi - lo + 1 : 0;

@@ -505,3 +505,18 @@ tr.clickable td { transition: background-color 120ms ease; }
   .teach .t-amount .seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } .teach .t-amount .seg button { white-space: normal; line-height: 1.25; }
 }
 .profile-li .s code { font-size: 11.5px; }
+
+/* saldo reale e controllo dei conti */
+.acc-st { display: flex; align-items: center; gap: 6px; width: 100%; margin-top: 10px; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2);
+  color: var(--text-2); font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease; }
+.acc-st:hover { background: var(--surface-3); }
+.acc-st.ok { color: var(--good-ink); background: color-mix(in srgb, var(--good) 10%, var(--surface-2)); border-color: color-mix(in srgb, var(--good) 30%, transparent); }
+.acc-st.warn, .acc-st.todo { color: var(--warn-ink); background: color-mix(in srgb, var(--warn) 11%, var(--surface-2)); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+.acc-st.warn { animation: t-in 300ms var(--ease-out) both; }
+.bal-box { margin-top: 12px; padding: 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); display: grid; gap: 6px; font-size: 13px; }
+.bal-res { margin-top: 4px; padding: 9px 11px; border-radius: 10px; font-size: 12.5px; line-height: 1.45; animation: t-in 220ms var(--ease-out) both; }
+.bal-res.ok { color: var(--good-ink); background: color-mix(in srgb, var(--good) 12%, transparent); font-weight: 650; }
+.bal-res.warn { color: var(--text); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.bal-av.ok { color: var(--good-ink); } .bal-av.warn { color: var(--warn-ink); }
+.linklike { border: 0; padding: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.mov-note a { color: var(--accent); font-weight: 600; }

@@ -82,6 +82,19 @@ export interface Account {
   initialDate: string; // saldo iniziale riferito a questa data ("" = prima del primo movimento)
   color: string;
   archived: boolean;
+  /**
+   * Saldi reali inseriti dal titolare (saldo a fine giornata, come lo mostra la banca).
+   * Il più recente fa da punto di partenza e sostituisce initialBalance/initialDate;
+   * gli altri servono da controllo ("torna" / "non torna").
+   */
+  checks?: BalanceCheck[];
+}
+
+/** Saldo reale di un conto alla fine del giorno `date`. */
+export interface BalanceCheck {
+  date: string; // YYYY-MM-DD
+  balance: number;
+  at: string; // quando è stato inserito (ISO)
 }
 
 export type CategoryDirection = "income" | "expense";

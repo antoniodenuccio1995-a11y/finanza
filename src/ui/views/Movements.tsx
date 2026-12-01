@@ -345,13 +345,13 @@ function Summary({ rootRef, list, f, label, onRange, onBack, onAll }: { rootRef:
   const sum = useMemo(() => {
     let onlyTr = list.length > 0;
     for (const m of list) if (!isTransfer(m.type)) { onlyTr = false; break; }
-    let inn = 0, out = 0, trN = 0, min = "", max = "";
+    let inn = 0, out = 0, trN = 0, trNet = 0, min = "", max = "";
     const daily = new Map<string, { out: number; n: number }>();
     for (const m of list) {
       const d = dateOf(m), a = amountOf(m);
       if (!min || d < min) min = d;
       if (!max || d > max) max = d;
-      if (!onlyTr && isTransfer(m.type)) { trN++; continue; }
+      if (!onlyTr && isTransfer(m.type)) { trN++; trNet += a; continue; }
       if (a > 0) inn += a;
       else if (a < 0) { out -= a; const x = daily.get(d) ?? { out: 0, n: 0 }; x.out -= a; x.n++; daily.set(d, x); }
     }
@@ -378,7 +378,7 @@ function Summary({ rootRef, list, f, label, onRange, onBack, onAll }: { rootRef:
         buckets[i].out += x.out; buckets[i].n += x.n;
       }
     }
-    return { inn: r2(inn), out: r2(out), net: r2(inn - out), trN, min, max, unit, buckets };
+    return { inn: r2(inn), out: r2(out), net: r2(inn - out), trN, trNet: r2(trNet), min, max, unit, buckets };
   }, [list]);
   const n = list.length;
   if (!n && !label) return null;
@@ -406,7 +406,10 @@ function Summary({ rootRef, list, f, label, onRange, onBack, onAll }: { rootRef:
             <div class="mov-kpi"><span><i style={{ background: "var(--in)" }} />Entrate</span><b class="money in">{money(sum.inn)}</b></div>
             <div class="mov-kpi"><span><i style={{ background: "var(--out)" }} />Uscite</span><b class="money">{money(-sum.out)}</b></div>
           </div>
-          {sum.trN > 0 && <span class="mov-note">{sum.trN} {sum.trN === 1 ? "giroconto escluso" : "giroconti esclusi"} dai totali</span>}
+          {sum.trN > 0 && <span class="mov-note">
+            {sum.trN} {sum.trN === 1 ? "giroconto escluso" : "giroconti esclusi"} dai totali: <b class="money">{money(sum.trNet)}</b> {sum.trNet < 0 ? "spostati verso altri tuoi conti" : "arrivati da altri tuoi conti"}.
+            {f.account && <> Con i giroconti il conto cambia di <b class="money">{money(r2(sum.net + sum.trNet))}</b>{f.status !== "trash" && <>: il saldo è nella pagina <a href="#conti">Conti</a></>}.</>}
+          </span>}
         </div>
         <Bars buckets={sum.buckets} unit={sum.unit} active={f.from && f.to ? f.from + f.to : ""} onPick={onRange} />
       </div>

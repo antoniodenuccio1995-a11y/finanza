@@ -43,9 +43,10 @@ export const addMonths = (ym: string, n: number) => {
 };
 /** Testo italiano → numero (accetta "1.234,56", "-12,5", "12.5"). */
 export const parseAmount = (s: string) => {
-  let t = String(s ?? "").trim().replace(/[€\s]/g, "");
+  let t = String(s ?? "").trim().replace(/[€\s\u00a0]/g, "").replace(/−/g, "-");
   if (!t) return NaN;
   if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  else if (/^[-+]?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, ""); // 8.143 = ottomila…
   const n = Number(t);
   return Number.isFinite(n) ? n : NaN;
 };
