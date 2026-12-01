@@ -1,5 +1,5 @@
 // Azioni sui dati: importazione, modifica dei movimenti, regole, backup.
-import type { ImportedRow, Movement, MovementType, Rule, Snapshot, Split } from "../domain/types.ts";
+import type { Account, ImportedRow, ImportProfile, Movement, MovementType, Rule, Snapshot, Split } from "../domain/types.ts";
 import { amountOf, descOf, makeMovement, norm, uid } from "../domain/movement.ts";
 import { applyRules, reprocess, rematchTransfers, ruleTextFrom, type BaseClassifier } from "../domain/classify.ts";
 import { isTransfer } from "../domain/categories.ts";
@@ -37,7 +37,13 @@ export function loadXlsx(): Promise<XLSXLike> {
 export const prefetchXlsx = () => { void import("../import/index.ts"); void loadXlsx().catch(() => {}); };
 
 // ---------- importazione estratti conto ----------
-export interface FileReport { file: string; account: string; added: number; dups: number; skipped: number; notes: string[]; error?: string }
+export interface FileReport {
+  file: string; account: string; added: number; dups: number; skipped: number; notes: string[]; error?: string;
+  /** Formato sconosciuto: si può insegnare con la procedura guidata. */
+  unknown?: boolean;
+  /** Importazione registrata (per annullarla se il conto o le colonne sono sbagliati). */
+  importId?: string;
+}
 
 function rowOf(m: Movement): ImportedRow {
   return { account: m.account, date: m.date, dateTime: m.dateTime, valueDate: m.valueDate, description: m.description, amount: m.amount, currency: m.currency,
@@ -49,7 +55,7 @@ export async function importBankFiles(files: File[]): Promise<FileReport[]> {
   const s = getSnap();
   const needsXlsx = files.some((f) => /\.xlsx?$/i.test(f.name));
   // importatori caricati solo ora: non pesano sull'avvio
-  const [{ parseBankFile, dedupeKeys }, xlsx] = await Promise.all([import("../import/index.ts"), needsXlsx ? loadXlsx() : Promise.resolve(undefined)]);
+  const [{ parseBankFile, dedupeKeys, isUnknownFormat }, xlsx] = await Promise.all([import("../import/index.ts"), needsXlsx ? loadXlsx() : Promise.resolve(undefined)]);
   // Conteggio per chiave: una riga è doppia solo se l'archivio ha già almeno tante righe
   // con la stessa chiave quante ne ha visto finora questo file (due caffè uguali restano due).
   const known = new Map<string, number>();
@@ -59,7 +65,7 @@ export async function importBankFiles(files: File[]): Promise<FileReport[]> {
   const fresh: Movement[] = [];
   for (const f of files) {
     try {
-      const res = await parseBankFile(f, { xlsx, ownerNames: s.settings.ownerNames });
+      const res = await parseBankFile(f, { xlsx, ownerNames: s.settings.ownerNames, profiles: s.settings.importProfiles ?? [] });
       const importId = uid();
       const seen = new Map<string, number>();
       let added = 0, dups = 0;
@@ -73,16 +79,16 @@ export async function importBankFiles(files: File[]): Promise<FileReport[]> {
         applyRules(m, s.rules, base, s.settings.ownerNames);
         fresh.push(m); added++;
       }
-      reports.push({ file: f.name, account: res.account, added, dups, skipped: res.skipped, notes: res.notes });
+      reports.push({ file: f.name, account: res.account, added, dups, skipped: res.skipped, notes: res.notes, importId });
       s.imports.push({ id: importId, file: f.name, account: res.account, at: new Date().toISOString(), added, dups, skipped: res.skipped, notes: res.notes });
     } catch (e) {
-      reports.push({ file: f.name, account: "", added: 0, dups: 0, skipped: 0, notes: [], error: (e as Error).message });
+      reports.push({ file: f.name, account: "", added: 0, dups: 0, skipped: 0, notes: [], error: (e as Error).message, unknown: isUnknownFormat(e) });
     }
   }
   mutate((x) => {
     if (x.meta.demo && fresh.length) { x.movements = []; x.meta.demo = false; }
     x.movements.push(...fresh);
-    for (const m of fresh) if (!x.accounts.some((a) => a.id === m.account)) x.accounts.push({ id: m.account, name: m.account, kind: "other", color: "#6c7988", initialBalance: 0, initialDate: "", archived: false });
+    for (const m of fresh) if (!x.accounts.some((a) => a.id === m.account)) x.accounts.push({ id: m.account, name: m.account, kind: "other", color: nextAccountColor(x.accounts), initialBalance: 0, initialDate: "", archived: false });
     rematchTransfers(x.movements);
   });
   return reports;
@@ -205,6 +211,54 @@ export function setBudget(categoryId: string, value: number | null, month?: stri
 export function copyBudgetMonth(from: string, to: string) {
   mutate((s) => { s.budgets.months[to] = { ...s.budgets.default, ...(s.budgets.months[from] ?? {}) }; });
 }
-export function updateAccount(id: string, patch: Partial<import("../domain/types.ts").Account>) {
+export function updateAccount(id: string, patch: Partial<Account>) {
   mutate((s) => { const a = s.accounts.find((x) => x.id === id); if (a) Object.assign(a, patch); });
+}
+
+/** Colori proposti ai conti nuovi: il primo non ancora usato. */
+export const ACCOUNT_COLORS = ["#1f6fd6", "#00a3a3", "#d8467b", "#e08a00", "#7a5cf0", "#2e9e4f", "#c0503a", "#5b6b8c"];
+export const nextAccountColor = (accounts: readonly Account[]) =>
+  ACCOUNT_COLORS.find((c) => !accounts.some((a) => a.color.toLowerCase() === c)) ?? ACCOUNT_COLORS[accounts.length % ACCOUNT_COLORS.length];
+
+/** Conto con lo stesso nome (senza badare a maiuscole e spazi), se c'è. */
+export const findAccount = (name: string) => getSnap().accounts.find((a) => norm(a.id) === norm(name));
+
+/**
+ * Nuovo conto (es. "BBVA", "Widiba"). Il nome è anche l'identificativo che finisce nei movimenti:
+ * se esiste già un conto con quel nome lo restituisce senza crearne un altro.
+ */
+export function createAccount(p: { name: string; kind: Account["kind"]; color?: string; initialBalance?: number; initialDate?: string }): string {
+  const name = p.name.trim().replace(/\s+/g, " ");
+  if (!name) throw new Error("Scrivi il nome del conto");
+  const dup = findAccount(name);
+  if (dup) { if (dup.archived) updateAccount(dup.id, { archived: false }); return dup.id; }
+  mutate((s) => { s.accounts.push({ id: name, name, kind: p.kind, color: p.color || nextAccountColor(s.accounts), initialBalance: p.initialBalance ?? 0, initialDate: p.initialDate ?? "", archived: false }); });
+  return name;
+}
+
+// ---------- formati insegnati in app ----------
+/** Salva (o sostituisce) un formato di estratto conto imparato. Viaggia con le impostazioni sincronizzate. */
+export function saveImportProfile(p: ImportProfile) {
+  // un formato nuovo per lo stesso file sostituisce quello vecchio (es. conto corretto)
+  const same = (x: ImportProfile) => x.id === p.id || (x.format === p.format && [...x.headers].sort().join("|") === [...p.headers].sort().join("|"));
+  mutate((s) => { s.settings.importProfiles = [...(s.settings.importProfiles ?? []).filter((x) => !same(x)), p]; });
+}
+export function deleteImportProfile(id: string) {
+  mutate((s) => { s.settings.importProfiles = (s.settings.importProfiles ?? []).filter((x) => x.id !== id); });
+}
+
+/**
+ * Annulla un'importazione: toglie i movimenti che ha aggiunto (definitivamente, così reimportando
+ * il file non risultano doppi) e la voce dello storico. Restituisce quanti movimenti ha tolto.
+ */
+export function undoImport(importId: string): number {
+  let n = 0;
+  mutate((s) => {
+    const before = s.movements.length;
+    s.movements = s.movements.filter((m) => m.importId !== importId);
+    n = before - s.movements.length;
+    s.imports = s.imports.filter((i) => i.id !== importId);
+    rematchTransfers(s.movements);
+  });
+  return n;
 }

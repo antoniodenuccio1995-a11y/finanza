@@ -6,8 +6,9 @@ import * as A from "../../state/actions.ts";
 import { CategoryPicker, Dialog, toast } from "../components/common.tsx";
 import { Icon } from "../icons.tsx";
 import { fullDate, parseAmount, todayIso } from "../format.ts";
+import { TeachFormat } from "./TeachFormat.tsx";
 
-const BANKS = "Banca Sella (.xls/.xlsx), Revolut (.csv), Tinaba (.csv), Poste Italiane (.xlsx), Hype (.csv/.xls), Trade Republic (.csv), Easy Bank (.xlsx)";
+const BANKS = "Banca Sella, Revolut, Tinaba, Poste Italiane, Hype, Trade Republic, Easy Bank";
 
 export function ImportView() {
   const [over, setOver] = useState(false);
@@ -15,17 +16,33 @@ export function ImportView() {
   const [reports, setReports] = useState<A.FileReport[] | null>(null);
   const [backup, setBackup] = useState<{ snapshot: Snapshot; source: string; report: string[]; file: string } | null>(null);
   const [manual, setManual] = useState(false);
-  const fileIn = useRef<HTMLInputElement>(null), backupIn = useRef<HTMLInputElement>(null);
+  const [teach, setTeach] = useState<File | null>(null);
+  const [undo, setUndo] = useState<A.FileReport | null>(null);
+  const fileIn = useRef<HTMLInputElement>(null), backupIn = useRef<HTMLInputElement>(null), teachIn = useRef<HTMLInputElement>(null);
+  // file dell'ultima importazione: servono alla procedura guidata ("insegna il formato")
+  const files = useRef(new Map<string, File>());
   const s = getSnap();
+  const profiles = s.settings.importProfiles ?? [];
 
-  const run = async (files: File[]) => {
-    const json = files.filter((f) => /\.json$/i.test(f.name)), bank = files.filter((f) => !/\.json$/i.test(f.name));
+  const run = async (all: File[]) => {
+    const json = all.filter((f) => /\.json$/i.test(f.name)), bank = all.filter((f) => !/\.json$/i.test(f.name));
     if (json[0]) await openBackup(json[0]);
     if (!bank.length) return;
     setBusy(true);
-    try { const r = await A.importBankFiles(bank); setReports(r); const added = r.reduce((n, x) => n + x.added, 0); toast(added ? `${added} movimenti nuovi importati` : "Nessun movimento nuovo"); }
+    try {
+      files.current = new Map(bank.map((f) => [f.name, f]));
+      const r = await A.importBankFiles(bank); setReports(r);
+      const added = r.reduce((n, x) => n + x.added, 0), unknown = r.filter((x) => x.unknown);
+      toast(added ? `${added} movimenti nuovi importati` : unknown.length ? "Formato da insegnare" : "Nessun movimento nuovo");
+      // un solo file sconosciuto: la procedura guidata si apre subito
+      if (unknown.length === 1) setTeach(files.current.get(unknown[0].file) ?? null);
+    }
     catch (e) { toast((e as Error).message); }
     finally { setBusy(false); }
+  };
+  const taught = (r: A.FileReport[]) => {
+    setTeach(null);
+    setReports((old) => [...(old ?? []).filter((x) => !r.some((y) => y.file === x.file)), ...r]);
   };
   const openBackup = async (f: File) => {
     try { const r = await A.readBackup(f); setBackup({ ...r, file: f.name }); }
@@ -51,11 +68,13 @@ export function ImportView() {
             onPointerEnter={A.prefetchXlsx}>
             <div class="em">{busy ? "⏳" : "📥"}</div>
             <b>{busy ? "Importazione in corso…" : "Trascina qui i file o clicca per sceglierli"}</b>
-            <span class="faint" style={{ fontSize: "12px", maxWidth: "440px" }}>{BANKS}. Anche un backup .json.</span>
-            <input ref={fileIn} type="file" multiple accept=".xls,.xlsx,.csv,.json" hidden onChange={(e) => { const t = e.target as HTMLInputElement; void run([...(t.files ?? [])]); t.value = ""; }} />
+            <span class="faint" style={{ fontSize: "12px", maxWidth: "460px" }}>{BANKS}{profiles.length ? ", " + profiles.map((p) => p.account).join(", ") : ""}. <b>Altre banche</b> (BBVA, Widiba…): la prima volta mi indichi le colonne, poi le riconosco da sola. Anche un backup .json.</span>
+            <input ref={fileIn} type="file" multiple accept=".xls,.xlsx,.csv,.txt,.json" hidden onChange={(e) => { const t = e.target as HTMLInputElement; void run([...(t.files ?? [])]); t.value = ""; }} />
           </div>
           <div class="row wrap" style={{ gap: "8px", marginTop: "12px" }}>
             <button class="btn" onClick={() => setManual(true)}><Icon name="cash" />Aggiungi a mano (contanti)</button>
+            <button class="btn" onPointerEnter={A.prefetchXlsx} onClick={() => teachIn.current?.click()}><Icon name="sparkles" />Insegna una nuova banca</button>
+            <input ref={teachIn} type="file" accept=".xls,.xlsx,.csv,.txt" hidden onChange={(e) => { const t = e.target as HTMLInputElement; if (t.files?.[0]) setTeach(t.files[0]); t.value = ""; }} />
           </div>
           {s.settings.ownerNames.length === 0 && <OwnerPrompt />}
         </div>
@@ -80,17 +99,21 @@ export function ImportView() {
           <div class="list">
             {reports.map((r) => (
               <div class="li" key={r.file} style={{ gridTemplateColumns: "auto minmax(0,1fr)" }}>
-                <div class="avatar">{r.error ? "⚠️" : "✅"}</div>
+                <div class="avatar">{r.unknown ? "🧩" : r.error ? "⚠️" : "✅"}</div>
                 <div>
                   <div class="t">{r.file}{r.account && <span class="faint"> · {r.account}</span>}</div>
-                  {r.error ? <div class="bad" style={{ fontSize: "12.5px" }}>{r.error}</div> : <div class="s">{r.added} nuovi · {r.dups} già presenti · {r.skipped} ignorati</div>}
+                  {r.error ? <div class={r.unknown ? "warn" : "bad"} style={{ fontSize: "12.5px" }}>{r.error}</div> : <div class="s">{r.added} nuovi · {r.dups} già presenti · {r.skipped} ignorati</div>}
                   {r.notes.map((n, i) => <div key={i} class="faint" style={{ fontSize: "12px" }}>• {n}</div>)}
+                  {r.unknown && files.current.has(r.file) && <button class="btn sm primary" style={{ marginTop: "8px" }} onClick={() => setTeach(files.current.get(r.file)!)}><Icon name="sparkles" />Insegna il formato</button>}
+                  {!r.error && r.importId && files.current.has(r.file) && <button class="btn sm ghost" style={{ marginTop: "4px", paddingLeft: 0 }} onClick={() => setUndo(r)}>Conto o colonne sbagliate?</button>}
                 </div>
               </div>
             ))}
           </div>
         </div>
       )}
+
+      {profiles.length > 0 && <Profiles />}
 
       {s.imports.length > 0 && (
         <div class="card">
@@ -113,6 +136,17 @@ export function ImportView() {
         </Dialog>
       )}
       {manual && <ManualEntry onClose={() => setManual(false)} />}
+      {teach && <TeachFormat file={teach} onClose={() => setTeach(null)} onDone={taught} />}
+      {undo && (
+        <Dialog onClose={() => setUndo(null)} label="Correggi l'importazione">
+          <h2 style={{ marginTop: 0, fontSize: "17px" }}>Rifare l'importazione di {undo.file}?</h2>
+          <p class="muted">Tolgo i {undo.added} movimenti appena importati in <b>{undo.account}</b> e ti chiedo il conto e le colonne giuste. Il formato che sceglierai varrà anche per i prossimi file uguali.</p>
+          <div class="row" style={{ gap: "8px", justifyContent: "flex-end" }}>
+            <button class="btn ghost" onClick={() => setUndo(null)}>Annulla</button>
+            <button class="btn primary" onClick={() => { A.undoImport(undo.importId!); const f = files.current.get(undo.file); setReports((old) => (old ?? []).filter((x) => x !== undo)); setUndo(null); if (f) setTeach(f); }}>Togli e insegna il formato</button>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }
@@ -169,5 +203,32 @@ function ManualEntry({ onClose }: { onClose: () => void }) {
       </div>
       {picker && <CategoryPicker anchor={picker} value={p.categoryId} direction={p.sign === "-" ? "expense" : "income"} onClose={() => setPicker(null)} onPick={(id) => { setP({ ...p, categoryId: id }); setPicker(null); }} />}
     </Dialog>
+  );
+}
+
+function Profiles() {
+  const list = getSnap().settings.importProfiles ?? [];
+  const [confirm, setConfirm] = useState("");
+  return (
+    <div class="card">
+      <h2><Icon name="sparkles" size={17} />Banche imparate</h2>
+      <p class="hint">Formati che mi hai insegnato: i file con queste colonne finiscono da soli nel conto indicato. Viaggiano con la sincronizzazione su tutti i tuoi dispositivi.</p>
+      <div class="list">
+        {list.map((p) => {
+          const cols = [p.columns.date && "data", p.columns.description.length && "descrizione", p.amountMode === "split" ? "uscite/entrate" : "importo", p.columns.valueDate && "valuta", p.columns.externalId && "codice"].filter(Boolean).join(", ");
+          return (
+            <div class="li profile-li" key={p.id} style={{ gridTemplateColumns: "auto minmax(0,1fr) auto" }}>
+              <div class="avatar">🧠</div>
+              <div><div class="t">{p.account} <span class="faint">· {p.format === "csv" ? "CSV" : "Excel"}</span></div>
+                <div class="s">Colonne: {cols}{p.invert ? " · segno invertito" : ""} · imparato da {p.learnedFrom} il {fullDate(p.createdAt.slice(0, 10))}</div></div>
+              {confirm === p.id
+                ? <div class="row" style={{ gap: "6px" }}><button class="btn sm ghost" onClick={() => setConfirm("")}>No</button><button class="btn sm" style={{ color: "var(--bad-ink)" }} onClick={() => { A.deleteImportProfile(p.id); setConfirm(""); toast(`Formato di ${p.account} dimenticato`); }}>Dimentica</button></div>
+                : <button class="icon-btn" aria-label={`Dimentica il formato di ${p.account}`} title="Dimentica questo formato" onClick={() => setConfirm(p.id)}><Icon name="trash" size={15} /></button>}
+            </div>
+          );
+        })}
+      </div>
+      <p class="faint" style={{ fontSize: "12px", margin: "10px 0 0" }}>I movimenti già importati restano. Se la banca cambia il file, caricalo: se non lo riconosco più te lo chiedo di nuovo.</p>
+    </div>
   );
 }

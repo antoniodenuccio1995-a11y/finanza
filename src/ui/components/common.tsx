@@ -38,12 +38,12 @@ export function Drawer({ onClose, children, label }: { onClose: () => void; chil
     document.body,
   );
 }
-export function Dialog({ onClose, children, label }: { onClose: () => void; children: ComponentChildren; label: string }) {
+export function Dialog({ onClose, children, label, wide = false }: { onClose: () => void; children: ComponentChildren; label: string; wide?: boolean }) {
   useEscape(onClose);
   return createPortal(
     <>
       <div class="scrim" onClick={onClose} />
-      <div class="dialog" role="dialog" aria-modal="true" aria-label={label}>{children}</div>
+      <div class={"dialog" + (wide ? " wide" : "")} role="dialog" aria-modal="true" aria-label={label}>{children}</div>
     </>,
     document.body,
   );

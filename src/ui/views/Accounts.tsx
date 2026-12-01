@@ -4,22 +4,27 @@ import { accountBalances } from "../../analytics/balances.ts";
 import { openAdvances } from "../../analytics/advances.ts";
 import { getSnap, lines, memo } from "../../state/store.ts";
 import * as A from "../../state/actions.ts";
-import { Empty, Seg, toast } from "../components/common.tsx";
+import { Dialog, Empty, Seg, toast } from "../components/common.tsx";
+import { Icon } from "../icons.tsx";
 import { goMovements } from "../drill.ts";
 import { LineChart } from "../charts/LineChart.tsx";
 import { CountUp } from "../charts/base.tsx";
 import { Spark } from "../charts/Shapes.tsx";
-import { cap, eur, eurShort, fullDate, monthLabel, parseAmount } from "../format.ts";
+import { cap, eur, eurShort, fullDate, KIND_LABEL, monthLabel, parseAmount } from "../format.ts";
 
-const KIND: Record<Account["kind"], string> = { bank: "Conto corrente", card: "Carta / conto app", cash: "Contanti", broker: "Broker", crypto: "Cripto", wallet: "Wallet", other: "Altro" };
+const KIND = KIND_LABEL;
 
 export function Accounts() {
   const s = getSnap();
   const [range, setRange] = useState<"12" | "24" | "all">("12");
   const [edit, setEdit] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const b = memo("balances.m", () => accountBalances(lines(), s.accounts, { granularity: "month", monthStartDay: 1 }));
   const adv = memo("advances", () => openAdvances(lines()));
-  if (!s.movements.length) return <Empty icon="🏦" title="Nessun conto con movimenti"><a class="btn primary" href="#importa">Importa un estratto conto</a></Empty>;
+  if (!s.movements.length) return <>
+    <Empty icon="🏦" title="Nessun conto con movimenti"><div class="row wrap" style={{ gap: "8px", justifyContent: "center" }}><a class="btn primary" href="#importa">Importa un estratto conto</a><button class="btn" onClick={() => setAdding(true)}><Icon name="plus" />Nuovo conto</button></div></Empty>
+    {adding && <NewAccount onClose={() => setAdding(false)} />}
+  </>;
   const n = range === "all" ? b.keys.length : Math.min(b.keys.length, Number(range));
   const k0 = b.keys.length - n;
   const keys = b.keys.slice(k0);
@@ -29,6 +34,7 @@ export function Accounts() {
   for (const m of s.movements) if (!m.deletedAt && (lastDate.get(m.account) ?? "") < m.date) lastDate.set(m.account, m.date);
   const visible = b.accounts.filter((a) => !a.archived || Math.abs(a.current) > 0.005);
   const color = (id: string) => s.accounts.find((a) => a.id === id)?.color ?? "var(--s0)";
+  const learned = new Set((s.settings.importProfiles ?? []).map((p) => p.account));
 
   return (
     <div class="stack enter">
@@ -72,6 +78,10 @@ export function Accounts() {
         </div>
       </div>
 
+      <div class="row between wrap" style={{ gap: "8px" }}>
+        <h2 style={{ margin: 0, fontSize: "16px" }}>I tuoi conti <span class="faint" style={{ fontWeight: 500 }}>· {visible.length}</span></h2>
+        <button class="btn primary" onClick={() => setAdding(true)}><Icon name="plus" />Nuovo conto</button>
+      </div>
       <div class="grid g-3">
         {visible.map((a) => {
           const acc = s.accounts.find((x) => x.id === a.id);
@@ -79,7 +89,7 @@ export function Accounts() {
             <div class="card" key={a.id}>
               <div class="row between">
                 <div class="row" style={{ gap: "9px" }}><i class="swatch" style={{ background: color(a.id), width: "11px", height: "11px", borderRadius: "50%" }} /><b>{a.name}</b></div>
-                <span class="faint" style={{ fontSize: "11.5px" }}>{KIND[a.kind]}</span>
+                <span class="faint" style={{ fontSize: "11.5px" }}>{learned.has(a.id) && <span class="tag good" title="Gli estratti conto di questo conto si importano da soli" style={{ marginRight: "6px" }}>🧠 formato imparato</span>}{KIND[a.kind]}</span>
               </div>
               <div class="row between clickable pad" style={{ alignItems: "flex-end", marginTop: "10px" }} title="Vedi i movimenti del conto" onClick={() => goMovements({ account: a.id, label: `Conto ${a.name}` })}>
                 <div>
@@ -93,6 +103,7 @@ export function Accounts() {
           );
         })}
       </div>
+      {adding && <NewAccount onClose={() => setAdding(false)} />}
       <p class="faint" style={{ fontSize: "12px" }}>Saldo = saldo iniziale + tutti i movimenti del conto (giroconti compresi). Se un saldo non torna con la banca, controlla il saldo iniziale e la data a cui si riferisce. Ultimo aggiornamento: {last(b.liquidity) ? "ora" : "—"}.</p>
     </div>
   );
@@ -116,5 +127,48 @@ function AccountEditor({ a, onDone }: { a: Account; onDone: () => void }) {
       </div>
       <span class="faint" style={{ fontSize: "11.5px" }}>Senza data, il saldo iniziale vale prima del primo movimento. Con una data, i movimenti precedenti sono considerati già inclusi.</span>
     </div>
+  );
+}
+
+/** Nuovo conto (es. BBVA, Widiba): nome, tipo, colore e, se serve, saldo iniziale. */
+function NewAccount({ onClose }: { onClose: () => void }) {
+  const s = getSnap();
+  const [p, setP] = useState({ name: "", kind: "bank" as Account["kind"], color: A.nextAccountColor(s.accounts), balance: "", date: "" });
+  const name = p.name.trim();
+  const dup = name ? s.accounts.find((a) => a.id.toLowerCase().replace(/\s+/g, " ") === name.toLowerCase().replace(/\s+/g, " ")) : undefined;
+  const save = () => {
+    const n = parseAmount(p.balance);
+    const id = A.createAccount({ name, kind: p.kind, color: p.color, initialBalance: Number.isFinite(n) ? n : 0, initialDate: p.date });
+    toast(`Conto ${id} creato`, { label: "Importa l'estratto conto", run: () => { location.hash = "#importa"; } });
+    onClose();
+  };
+  return (
+    <Dialog onClose={onClose} label="Nuovo conto">
+      <div class="row between"><h2 style={{ margin: 0, fontSize: "17px" }}>Nuovo conto</h2><button class="icon-btn" onClick={onClose} aria-label="Chiudi"><Icon name="x" /></button></div>
+      <div class="stack" style={{ gap: "12px", marginTop: "14px" }}>
+        <label class="field">Nome<input class="input" value={p.name} autoFocus placeholder="es. BBVA, Widiba, Fineco" onInput={(e) => setP({ ...p, name: (e.target as HTMLInputElement).value })}
+          onKeyDown={(e) => { if (e.key === "Enter" && name && !dup) save(); }} />
+          {dup && <span class="warn" style={{ fontSize: "12px", fontWeight: 500 }}>Esiste già un conto «{dup.name}»{dup.archived ? " (archiviato: lo riattivo)" : ""}.</span>}</label>
+        <div class="row" style={{ gap: "8px" }}>
+          <label class="field" style={{ flex: 1 }}>Tipo<select class="input" value={p.kind} onChange={(e) => setP({ ...p, kind: (e.target as HTMLSelectElement).value as Account["kind"] })}>
+            {Object.entries(KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+          <div class="field" style={{ flex: 1 }}>Colore
+            <div class="row" style={{ gap: "6px", flexWrap: "wrap", paddingTop: "4px" }}>
+              {A.ACCOUNT_COLORS.map((c) => <button key={c} type="button" aria-label={"Colore " + c} aria-pressed={p.color === c} onClick={() => setP({ ...p, color: c })}
+                style={{ width: "24px", height: "24px", borderRadius: "50%", background: c, border: p.color === c ? "2px solid var(--text)" : "2px solid transparent", cursor: "pointer", transition: "transform 150ms ease", transform: p.color === c ? "scale(1.12)" : "none" }} />)}
+            </div>
+          </div>
+        </div>
+        <div class="row" style={{ gap: "8px" }}>
+          <label class="field" style={{ flex: 1 }}>Saldo iniziale € <span class="faint" style={{ fontWeight: 450 }}>(facoltativo)</span><input class="input" inputMode="decimal" placeholder="0,00" value={p.balance} onInput={(e) => setP({ ...p, balance: (e.target as HTMLInputElement).value })} /></label>
+          <label class="field" style={{ flex: 1 }}>Alla data<input class="input" type="date" value={p.date} onInput={(e) => setP({ ...p, date: (e.target as HTMLInputElement).value })} /></label>
+        </div>
+        <p class="faint" style={{ fontSize: "12px", margin: 0 }}>Poi carica un estratto conto di questa banca da <b>Importa</b>: la prima volta mi indichi le colonne e da lì in poi lo riconosco da solo.</p>
+        <div class="row" style={{ gap: "8px", justifyContent: "flex-end" }}>
+          <button class="btn ghost" onClick={onClose}>Annulla</button>
+          <button class="btn primary" disabled={!name || !!(dup && !dup.archived)} onClick={save}>Crea conto</button>
+        </div>
+      </div>
+    </Dialog>
   );
 }
