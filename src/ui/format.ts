@@ -52,4 +52,4 @@ export const parseAmount = (s: string) => {
 };
 
 /** Tipi di conto, come li vede il titolare. */
-export const KIND_LABEL: Record<import("../domain/types.ts").Account["kind"], string> = { bank: "Conto corrente", card: "Carta / conto app", cash: "Contanti", broker: "Broker", crypto: "Cripto", wallet: "Wallet", other: "Altro" };
+export const KIND_LABEL: Record<import("../domain/types.ts").Account["kind"], string> = { bank: "Conto corrente", card: "Carta / conto app", cash: "Contanti", broker: "Broker", crypto: "Cripto", wallet: "Wallet", deposit: "Conto deposito / vincolato", other: "Altro" };

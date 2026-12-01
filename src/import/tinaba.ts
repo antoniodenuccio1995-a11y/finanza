@@ -29,6 +29,8 @@ export function tinabaSignedAmount(rawAmount: unknown, desc: unknown, category: 
   return { value: a, issue: "Direzione movimento Tinaba non riconosciuta" };
 }
 
+/** Conto deposito Tinaba: non ha un estratto suo, l'app lo ricostruisce (domain/deposits.ts). */
+export const TINABA_DEPOSIT = "Tinaba Conto deposito";
 const isDepositSubscription = (cat: string, desc: string) => norm(cat).includes("CONTI DEPOSITO") && norm(desc).includes("NUOVA SOTTOSCRIZIONE");
 const isDepositReturn = (amount: number, cat: string, desc: string) => {
   const nd = norm(desc);
@@ -109,6 +111,10 @@ export function parseTinabaCsv(txt: string, ctx: ImportContext): ParsedImport {
       if (!cls.type) cls.status = "Bonifico a terzi: verifica tipo";
     }
 
+    // Sottoscrizione del conto deposito: giroconto verso il conto deposito (l'app crea il conto e il gemello).
+    if (!cls.type && a < 0 && isDepositSubscription(String(cat), String(desc))) {
+      cls.type = "transfer_out"; cls.counterparty = TINABA_DEPOSIT; cls.status = "Tinaba: sottoscrizione conto deposito";
+    }
     // Rientro dal conto deposito: capitale (giroconto) + interessi (entrata), se ricostruibile.
     let splits: Split[] | undefined;
     if (isDepositReturn(a, String(cat), String(desc))) {
@@ -117,7 +123,7 @@ export function parseTinabaCsv(txt: string, ctx: ImportContext): ParsedImport {
       if (validSplit(principal, interest)) {
         // Le quote sommano esattamente all'importo: capitale = importo − interessi (in centesimi).
         splits = [
-          { id: uid(), amount: round2(a - interest), type: "transfer_in", categoryId: "", counterparty: "Tinaba Conto deposito", description: "Rientro capitale Conto deposito" },
+          { id: uid(), amount: round2(a - interest), type: "transfer_in", categoryId: "", counterparty: TINABA_DEPOSIT, description: "Rientro capitale Conto deposito" },
           { id: uid(), amount: interest, type: "income", categoryId: categoryIdFromLegacy("Investimenti / Dividendi", { type: "income" }), counterparty: "", description: "Interessi netti Conto deposito" },
         ];
         cls.status = "Tinaba: capitale + interessi";

@@ -59,6 +59,11 @@ export interface Movement {
   excluded: boolean; // escluso dalla contabilità (es. riga tecnica)
   deferredWallet: boolean; // deposito su wallet scommesse: non è una spesa reale finché non si chiude
   legacy?: Record<string, unknown>; // campi della v3.10 conservati senza interpretarli
+  /**
+   * Movimento creato dall'app (conto deposito senza estratto conto): gemello del giroconto
+   * `generatedFrom` ("<id movimento>" o "<id movimento>:<id quota>"). Si aggiorna da solo.
+   */
+  generatedFrom?: string;
 }
 
 export interface Rule {
@@ -77,7 +82,7 @@ export interface Rule {
 export interface Account {
   id: string; // = nome
   name: string;
-  kind: "bank" | "card" | "cash" | "broker" | "crypto" | "wallet" | "other";
+  kind: "bank" | "card" | "cash" | "broker" | "crypto" | "wallet" | "deposit" | "other"; // deposit = conto deposito / vincolato
   initialBalance: number;
   initialDate: string; // saldo iniziale riferito a questa data ("" = prima del primo movimento)
   color: string;
@@ -88,6 +93,8 @@ export interface Account {
    * gli altri servono da controllo ("torna" / "non torna").
    */
   checks?: BalanceCheck[];
+  /** Data di chiusura del conto (con archived = true). */
+  closedAt?: string;
 }
 
 /** Saldo reale di un conto alla fine del giorno `date`. */

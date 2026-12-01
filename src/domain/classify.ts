@@ -55,18 +55,21 @@ const day = (d: string) => Math.floor(Date.parse((d || "1970-01-01") + "T00:00:0
 /** Abbina i giroconti: importo opposto, conto diverso, entro 5 giorni, solo se il candidato è unico. */
 export function rematchTransfers(movements: Movement[]) {
   const byId = new Map(movements.map((m) => [m.id, m]));
+  // coppie con un gemello creato dall'app (conti deposito): le gestisce syncDeposits, qui non si toccano
+  const fixed = (m: Movement) => !!m.generatedFrom || (!!m.matchedTo && m.matchedTo.startsWith("gen:") && byId.get(m.matchedTo)?.generatedFrom === m.id);
   for (const m of movements) {
+    if (fixed(m)) continue;
     if (m.manualMatch && m.matchedTo) {
       const x = byId.get(m.matchedTo);
       if (!x || x.matchedTo !== m.id || !x.manualMatch) { m.matchedTo = null; m.manualMatch = false; }
     }
   }
   for (const m of movements) {
-    if (m.manualMatch) continue;
+    if (m.manualMatch || fixed(m)) continue;
     m.matchedTo = null;
     if (!m.lock && isTransfer(m.type) && m.ruleStatus === "auto-match") m.counterparty = "";
   }
-  const transfers = movements.filter((m) => isTransfer(m.type) && !m.deletedAt);
+  const transfers = movements.filter((m) => isTransfer(m.type) && !m.deletedAt && !fixed(m));
   const used = new Set(transfers.filter((m) => m.manualMatch && m.matchedTo).map((m) => m.id));
   // indice per importo assoluto in centesimi
   const idx = new Map<string, Movement[]>();
@@ -108,6 +111,7 @@ export interface Status { kind: StatusKind; label: string; code: string }
 
 export function statusOf(m: Movement, byId?: Map<string, Movement>): Status {
   if (m.deletedAt) return { kind: "trash", label: "Nel cestino", code: "trash" };
+  if (m.generatedFrom) return { kind: "ok", label: "Creato dall'app dal giroconto", code: "ok" };
   if (hasSplits(m) && !splitBalanced(m)) return { kind: "warn", label: "Quote non quadrate", code: "split" };
   if (m.inputIssue) return { kind: "warn", label: "Da verificare: " + m.inputIssue, code: "input" };
   if (m.ruleStatus === "ambiguous") return { kind: "warn", label: "Regole in conflitto", code: "ambiguous" };
